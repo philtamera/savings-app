@@ -1,6 +1,6 @@
 // Offline support. Pages load from the network when online, so updates show right away,
 // and fall back to the cached copy when there's no signal.
-const CACHE = 'savings-v4';
+const CACHE = 'savings-v5';
 const FILES = ['./', './index.html', './manifest.webmanifest', './manifest.webmanifest?v=4',
   './icons/v2/icon-192.png', './icons/v2/icon-512.png', './icons/v2/maskable-512.png',
   './icons/v2/apple-touch-icon.png', './icons/v2/favicon-64.png', './icons/v2/logo.png'];

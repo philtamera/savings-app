@@ -116,7 +116,7 @@
   .toast.show{opacity:1}
   .filters{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}
   @media (max-width:640px){
-    nav button{font-size:14px;padding:13px 6px}
+    nav button{font-size:13px;padding:12px 7px}
     .filters{grid-template-columns:1fr 1fr}
     .hide-sm{display:none}
     .grid{grid-template-columns:1fr}
@@ -126,6 +126,22 @@
   @media (max-width:640px){.show-sm{display:inline}}
   .chips{display:flex;flex-wrap:wrap;gap:6px}
   .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid rgba(212,175,55,.35);background:rgba(212,175,55,.06);border-radius:99px;padding:4px 6px 4px 12px;font-size:13.5px}
+  .bsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+  .bsum>div{background:rgba(0,0,0,.35);border:1px solid rgba(212,175,55,.18);border-radius:14px;padding:10px}
+  .b-big{font-size:16px;font-weight:800;margin:2px 0}
+  .bremain{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid rgba(212,175,55,.2)}
+  .bitem{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid rgba(212,175,55,.14)}
+  .bitem:last-child{border-bottom:0}
+  .bitem .bname{font-weight:600}
+  .bitem.done .bname,.bitem.done .bamt{opacity:.55;text-decoration:line-through}
+  .tick{width:26px;height:26px;flex:0 0 26px;border-radius:50%;border:2px solid rgba(212,175,55,.6);background:transparent;cursor:pointer;display:grid;place-items:center;color:#1a1405;font-weight:900;font-size:14px;padding:0}
+  .tick.on{background:var(--gold-grad);border-color:transparent}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;margin-left:4px}
+  .badge.paid{background:rgba(127,211,154,.15);color:var(--in)}
+  .badge.soon{background:rgba(243,201,105,.15);color:var(--warn)}
+  .badge.late{background:rgba(255,138,128,.15);color:var(--out)}
+  .badge.once{background:rgba(212,175,55,.12);color:var(--gold-hi)}
+  @media (max-width:640px){ .b-big{font-size:14px} .bsum>div{padding:8px} }
 </style>
 </head>
 <body>
@@ -147,6 +163,7 @@
 
 <nav>
   <button data-tab="overview" class="active">🏦 Pots</button>
+  <button data-tab="budget">💵 Budget</button>
   <button data-tab="entries">📒 Entries</button>
   <button data-tab="monthly">📅 Monthly</button>
   <button data-tab="settings">⚙️ Settings</button>
@@ -167,6 +184,28 @@
   </section>
 
   <!-- ENTRIES -->
+  <!-- BUDGET -->
+  <section id="tab-budget" hidden>
+    <div class="card glass">
+      <div class="row" style="flex-wrap:nowrap">
+        <button class="btn sm" id="bPrev" aria-label="Previous month">‹</button>
+        <h2 id="bMonthLabel" style="margin:0;flex:1;text-align:center"></h2>
+        <button class="btn sm" id="bNext" aria-label="Next month">›</button>
+      </div>
+      <div class="bsum">
+        <div><div class="small muted">💰 Income</div><div class="num in b-big" id="bIncome"></div><div class="small muted" id="bIncomeSub"></div></div>
+        <div><div class="small muted">🛒 Expenses</div><div class="num out b-big" id="bExpense"></div><div class="small muted" id="bExpenseSub"></div></div>
+        <div><div class="small muted">📌 Dues</div><div class="num out b-big" id="bDue"></div><div class="small muted" id="bDueSub"></div></div>
+      </div>
+      <div class="bremain">
+        <div><div class="small muted">Remaining after everything</div><div class="num gold-text" style="font-size:28px;font-weight:800" id="bRemain"></div></div>
+        <div style="text-align:right"><div class="small muted">Cash left right now</div><div class="num" style="font-size:18px;font-weight:700" id="bCash"></div></div>
+      </div>
+      <div class="small muted" style="margin-top:8px">Remaining = income − expenses − dues. “Cash left right now” only counts what you’ve ticked as received or paid.</div>
+    </div>
+    <div id="bLists"></div>
+  </section>
+
   <section id="tab-entries" hidden>
     <div class="card glass">
       <div class="filters">
@@ -267,6 +306,27 @@
   </form>
 </dialog>
 
+<!-- BUDGET ITEM DIALOG -->
+<dialog id="bDlg">
+  <form method="dialog" id="bForm">
+    <h3 id="bTitle">New item</h3>
+    <div class="grid">
+      <div class="full"><label>Type</label><select id="bKind"><option value="income">💰 Income</option><option value="expense">🛒 Expense</option><option value="due">📌 Due (bill with a due date)</option></select></div>
+      <div class="full"><label>Name</label><input id="bName" required maxlength="50" placeholder="e.g. Salary, Groceries, Rent"></div>
+      <div><label>Amount (₱)</label><input id="bAmount" type="number" inputmode="decimal" step="0.01" min="0" required></div>
+      <div id="bDayWrap"><label>Due day of month</label><input id="bDay" type="number" inputmode="numeric" min="1" max="31" placeholder="e.g. 15"></div>
+      <div class="full" id="bRepeatWrap"><label>Repeats</label><select id="bRepeat"><option value="monthly">Every month</option><option value="once">This month only</option></select></div>
+      <div class="full" id="bOnlyWrap" hidden><label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="bOnly" style="width:auto"> Change the amount for this month only</label></div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn danger" id="bDelete" hidden>Remove</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- POT DIALOG -->
 <dialog id="potDlg">
   <form method="dialog" id="potForm">
@@ -312,6 +372,7 @@ const DEFAULT = () => ({
   ],
   categories: ['Salary', 'Side income', 'Gift', 'Interest', 'Bills', 'Emergency', 'Shopping', 'Travel', 'Other'],
   entries: [],
+  budget: { items: [], months: {} },
   lastBackup: null
 });
 
@@ -322,6 +383,7 @@ function load() {
     state = raw ? JSON.parse(raw) : DEFAULT();
   } catch (e) { state = DEFAULT(); }
   state.pots ||= []; state.categories ||= []; state.entries ||= [];
+  state.budget ||= { items: [], months: {} }; state.budget.items ||= []; state.budget.months ||= {};
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -339,6 +401,7 @@ const total = () => state.entries.reduce((s, e) => s + signed(e), 0);
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== 'tab-' + b.dataset.tab);
+  $('fab').hidden = b.dataset.tab === 'budget';
   render();
 }));
 
@@ -350,7 +413,7 @@ function render() {
   const mIn = thisMonth.filter(e => e.type === 'in').reduce((s, e) => s + e.amount, 0);
   const mOut = thisMonth.filter(e => e.type === 'out').reduce((s, e) => s + e.amount, 0);
   $('headerSub').textContent = `This month: +${fmt(fromC(mIn))} in · −${fmt(fromC(mOut))} out · ${state.pots.length} pot${state.pots.length === 1 ? '' : 's'}`;
-  renderPots(); renderRecent(); fillSelects(); renderEntries(); renderMonthly(); renderSettings();
+  renderPots(); renderRecent(); fillSelects(); renderEntries(); renderMonthly(); renderSettings(); renderBudget();
 }
 
 function renderPots() {
@@ -554,6 +617,130 @@ function deletePot(p) {
   return true;
 }
 $('pDelete').addEventListener('click', () => { if (deletePot(editingPot)) $('potDlg').close(); });
+
+/* ---------- Budget (monthly income / expenses / dues) ---------- */
+const KINDS = { income: { label: '💰 Income', verb: 'received' }, expense: { label: '🛒 Expenses', verb: 'paid' }, due: { label: '📌 Dues', verb: 'paid' } };
+const curMonth = () => today().slice(0, 7);
+let bMonth = curMonth();
+const shiftMonth = (ym, d) => { const [y, m] = ym.split('-').map(Number); const t = new Date(y, m - 1 + d, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; };
+const bm = ym => (state.budget.months[ym] ||= { done: {}, amt: {} });
+const itemsFor = ym => state.budget.items.filter(i => i.start <= ym && (!i.end || ym <= i.end));
+function amountFor(i, ym) {
+  const m = state.budget.months[ym];
+  if (m?.done[i.id] !== undefined && m.done[i.id] !== true) return m.done[i.id]; // amount frozen when ticked
+  return m?.amt[i.id] ?? i.amount;
+}
+function dueStatus(i, ym) {
+  if (state.budget.months[ym]?.done[i.id] !== undefined) return '<span class="badge paid">Paid ✓</span>';
+  if (!i.day) return '';
+  const now = curMonth();
+  if (ym < now) return '<span class="badge late">Unpaid</span>';
+  if (ym > now) return '';
+  const [y, m] = ym.split('-').map(Number);
+  const last = new Date(y, m, 0).getDate(), day = Math.min(i.day, last);
+  const diff = day - new Date().getDate();
+  if (diff < 0) return `<span class="badge late">Overdue ${-diff}d</span>`;
+  if (diff === 0) return '<span class="badge soon">Due today</span>';
+  if (diff <= 5) return `<span class="badge soon">Due in ${diff}d</span>`;
+  return '';
+}
+const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+
+function renderBudget() {
+  if (!$('tab-budget')) return;
+  $('bMonthLabel').textContent = new Date(+bMonth.slice(0, 4), +bMonth.slice(5) - 1, 1).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
+  const items = itemsFor(bMonth), done = state.budget.months[bMonth]?.done || {};
+  const tot = { income: [0, 0], expense: [0, 0], due: [0, 0] }; // [planned, ticked]
+  items.forEach(i => { const a = amountFor(i, bMonth); tot[i.kind][0] += a; if (done[i.id] !== undefined) tot[i.kind][1] += a; });
+  $('bIncome').textContent = fmt(fromC(tot.income[0]));  $('bIncomeSub').textContent = `${fmt(fromC(tot.income[1]))} received`;
+  $('bExpense').textContent = fmt(fromC(tot.expense[0])); $('bExpenseSub').textContent = `${fmt(fromC(tot.expense[1]))} paid`;
+  $('bDue').textContent = fmt(fromC(tot.due[0]));         $('bDueSub').textContent = `${fmt(fromC(tot.due[1]))} paid`;
+  const remain = tot.income[0] - tot.expense[0] - tot.due[0];
+  const cash = tot.income[1] - tot.expense[1] - tot.due[1];
+  $('bRemain').textContent = fmt(fromC(remain)); $('bRemain').className = 'num ' + (remain < 0 ? 'out' : 'gold-text');
+  $('bCash').textContent = fmt(fromC(cash)); $('bCash').className = 'num ' + (cash < 0 ? 'out' : '');
+  $('bLists').innerHTML = Object.keys(KINDS).map(k => {
+    let list = items.filter(i => i.kind === k);
+    if (k === 'due') list.sort((a, b) => (a.day || 99) - (b.day || 99));
+    const rows = list.map(i => {
+      const isDone = done[i.id] !== undefined;
+      const sub = [k === 'due' && i.day ? `Due on the ${ord(i.day)}` : '', i.start === i.end ? '<span class="badge once">This month only</span>' : '',
+        state.budget.months[bMonth]?.amt[i.id] !== undefined ? '<span class="badge once">Changed this month</span>' : ''].filter(Boolean).join(' ');
+      return `<div class="bitem ${isDone ? 'done' : ''}">
+        <button class="tick ${isDone ? 'on' : ''}" data-btick="${i.id}" title="Mark as ${KINDS[k].verb}">${isDone ? '✓' : ''}</button>
+        <div style="flex:1;min-width:0"><div class="bname">${esc(i.name)} ${k === 'due' ? dueStatus(i, bMonth) : ''}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>
+        <div class="bamt num ${k === 'income' ? 'in' : ''}" style="font-weight:700">${fmt(fromC(amountFor(i, bMonth)))}</div>
+        <button class="icon" data-bedit="${i.id}" title="Edit">✏️</button></div>`;
+    }).join('');
+    return `<div class="card glass"><div class="row"><h2 style="margin:0">${KINDS[k].label}</h2><span class="spacer"></span>
+      <span class="small muted num">${fmt(fromC(tot[k][0]))}</span>
+      <button class="btn sm" data-badd="${k}">＋ Add</button></div>
+      ${rows || `<div class="muted small" style="padding:12px 0 2px">Nothing yet. Tap ＋ Add.</div>`}</div>`;
+  }).join('');
+}
+
+let bEditing = null;
+function syncBForm() {
+  const k = $('bKind').value;
+  $('bDayWrap').hidden = k !== 'due';
+}
+$('bKind').addEventListener('change', syncBForm);
+function openBItem(id, kind) {
+  bEditing = id ? state.budget.items.find(i => i.id === id) : null;
+  const i = bEditing;
+  $('bTitle').textContent = i ? 'Edit item' : 'New item';
+  $('bKind').value = i ? i.kind : kind; $('bKind').disabled = !!i;
+  $('bName').value = i?.name || '';
+  $('bAmount').value = i ? fromC(amountFor(i, bMonth)).toFixed(2) : '';
+  $('bDay').value = i?.day || '';
+  $('bRepeat').value = i && i.start === i.end ? 'once' : 'monthly';
+  $('bRepeatWrap').hidden = !!i;
+  const recurring = i && i.start !== i.end;
+  $('bOnlyWrap').hidden = !recurring; $('bOnly').checked = !!(recurring && state.budget.months[bMonth]?.amt[i.id] !== undefined);
+  $('bDelete').hidden = !i;
+  syncBForm(); $('bDlg').showModal(); if (!i) $('bName').focus();
+}
+$('bForm').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const name = $('bName').value.trim(), amount = toC($('bAmount').value || 0), kind = $('bKind').value;
+  if (!name) return; if (!(amount >= 0)) { toast('Enter an amount'); return; }
+  const day = kind === 'due' ? Math.min(31, Math.max(0, parseInt($('bDay').value) || 0)) || null : null;
+  if (bEditing) {
+    const i = bEditing, m = bm(bMonth);
+    i.name = name; i.day = day;
+    if (i.start === i.end) { i.amount = amount; }
+    else if ($('bOnly').checked) { m.amt[i.id] = amount; }
+    else { delete m.amt[i.id]; i.amount = amount; }
+    if (m.done[i.id] !== undefined) m.done[i.id] = m.amt[i.id] ?? i.amount;
+  } else {
+    const once = $('bRepeat').value === 'once';
+    state.budget.items.push({ id: uid(), kind, name, amount, day, start: bMonth, end: once ? bMonth : null });
+  }
+  save(); $('bDlg').close(); renderBudget(); toast('Saved ✅');
+});
+$('bDelete').addEventListener('click', () => {
+  const i = bEditing; if (!i) return;
+  const recurring = i.start !== i.end;
+  if (recurring && i.start < bMonth) {
+    if (!confirm(`Stop “${i.name}” from ${$('bMonthLabel').textContent} onwards?\n\nEarlier months keep it, so your history stays the same.`)) return;
+    i.end = shiftMonth(bMonth, -1);
+  } else {
+    if (!confirm(`Remove “${i.name}”?`)) return;
+    state.budget.items = state.budget.items.filter(x => x !== i);
+    Object.values(state.budget.months).forEach(m => { delete m.done[i.id]; delete m.amt[i.id]; });
+  }
+  save(); $('bDlg').close(); renderBudget(); toast('Removed');
+});
+$('bPrev').addEventListener('click', () => { bMonth = shiftMonth(bMonth, -1); renderBudget(); });
+$('bNext').addEventListener('click', () => { bMonth = shiftMonth(bMonth, 1); renderBudget(); });
+$('bLists').addEventListener('click', ev => {
+  const t = ev.target.closest('[data-btick],[data-bedit],[data-badd]'); if (!t) return;
+  if (t.dataset.badd) return openBItem(null, t.dataset.badd);
+  if (t.dataset.bedit) return openBItem(t.dataset.bedit);
+  const i = state.budget.items.find(x => x.id === t.dataset.btick), m = bm(bMonth);
+  if (m.done[i.id] !== undefined) delete m.done[i.id]; else m.done[i.id] = amountFor(i, bMonth);
+  save(); renderBudget();
+});
 
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
