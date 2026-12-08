@@ -314,7 +314,7 @@
       <div class="full"><label>Type</label><select id="bKind"><option value="income">💰 Income</option><option value="expense">🛒 Expense</option><option value="due">📌 Due (bill with a due date)</option></select></div>
       <div class="full"><label>Name</label><input id="bName" required maxlength="50" placeholder="e.g. Salary, Groceries, Rent"></div>
       <div><label>Amount (₱)</label><input id="bAmount" type="number" inputmode="decimal" step="0.01" min="0" required></div>
-      <div id="bDayWrap"><label id="bDayLabel">Due day of month</label><input id="bDay" type="number" inputmode="numeric" min="1" max="31" placeholder="e.g. 15"></div>
+      <div id="bDayWrap"><label id="bDayLabel">Due day of month</label><select id="bDay"></select></div>
       <div class="full" id="bRepeatWrap"><label>Repeats</label><select id="bRepeat"><option value="monthly">Every month</option><option value="once">This month only</option></select></div>
       <div class="full" id="bOnlyWrap" hidden><label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="bOnly" style="width:auto"> Change the amount for this month only</label></div>
     </div>
@@ -686,7 +686,12 @@ function syncBForm() {
   const k = $('bKind').value;
   $('bDayWrap').hidden = k === 'expense';
   $('bDayLabel').textContent = k === 'income' ? 'Pay day of month' : 'Due day of month';
-  $('bDay').placeholder = k === 'income' ? 'e.g. 10' : 'e.g. 15';
+  const keep = $('bDay').value, PAY = [10, 15, 25, 30], all = Array.from({ length: 31 }, (_, n) => n + 1);
+  const opt = d => `<option value="${d}">${ord(d)}</option>`;
+  $('bDay').innerHTML = '<option value="">— no set day —</option>' + (k === 'income'
+    ? `<optgroup label="Your pay days">${PAY.map(opt).join('')}</optgroup><optgroup label="Other days">${all.filter(d => !PAY.includes(d)).map(opt).join('')}</optgroup>`
+    : all.map(opt).join(''));
+  $('bDay').value = keep;
 }
 $('bKind').addEventListener('change', syncBForm);
 function openBItem(id, kind) {
@@ -696,7 +701,7 @@ function openBItem(id, kind) {
   $('bKind').value = i ? i.kind : kind; $('bKind').disabled = !!i;
   $('bName').value = i?.name || '';
   $('bAmount').value = i ? fromC(amountFor(i, bMonth)).toFixed(2) : '';
-  $('bDay').value = i?.day || '';
+  $('bDay').innerHTML = `<option value="${i?.day || ''}"></option>`; $('bDay').value = i?.day || '';
   $('bRepeat').value = i && i.start === i.end ? 'once' : 'monthly';
   $('bRepeatWrap').hidden = !!i;
   const recurring = i && i.start !== i.end;
