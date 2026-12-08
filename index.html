@@ -7,7 +7,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Savings">
 <title>Savings Tracker</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
   :root{
     --bg:#f4f6f5; --card:#fff; --ink:#18211f; --muted:#64716d; --line:#e2e7e5;
@@ -95,7 +99,8 @@
 <body>
 
 <header>
-  <div class="label">Total savings 💰</div>
+  <div class="row"><div class="label">Total savings 💰</div><span class="spacer"></span>
+    <button id="installBtn" hidden style="border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.15);color:#fff;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer">📲 Install app</button></div>
   <div class="total num" id="grandTotal">₱0.00</div>
   <div class="sub" id="headerSub"></div>
 </header>
@@ -574,6 +579,22 @@ $('wipeBtn').addEventListener('click', () => {
   if (!confirm('Are you really sure? This cannot be undone.')) return;
   localStorage.removeItem(KEY); load(); render(); toast('All data deleted');
 });
+
+/* ---------- Installable app ---------- */
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; $('installBtn').hidden = false; });
+$('installBtn').addEventListener('click', async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => {});
+  installPrompt = null; $('installBtn').hidden = true;
+});
+window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; toast('Installed! Find 💰 Savings on your home screen'); });
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+// Ask the browser to keep this app's data even when the phone is low on storage.
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 load(); render();
 })();
