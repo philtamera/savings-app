@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Savings">
+<title>Savings Tracker</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
+<style>
+  :root{
+    --bg:#f4f6f5; --card:#fff; --ink:#18211f; --muted:#64716d; --line:#e2e7e5;
+    --brand:#0f766e; --brand-soft:#dff3f0; --in:#15803d; --out:#b91c1c; --warn:#b45309;
+    --radius:14px; --shadow:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --bg:#0f1413; --card:#182120; --ink:#e7eeec; --muted:#93a39e; --line:#26312f;
+      --brand:#2dd4bf; --brand-soft:#123532; --in:#4ade80; --out:#f87171; --warn:#fbbf24;
+      --shadow:none; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45}
+  header{background:var(--brand);color:#fff;padding:18px 16px 14px;padding-top:max(18px,env(safe-area-inset-top))}
+  @media (prefers-color-scheme:dark){header{background:#0d3b37}}
+  header .label{opacity:.85;font-size:13px}
+  header .total{font-size:32px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+  header .sub{font-size:13px;opacity:.9;margin-top:2px}
+  nav{display:flex;gap:4px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;overflow-x:auto}
+  nav button{flex:1;min-width:80px;border:0;background:none;padding:12px 8px;font:inherit;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer}
+  nav button.active{color:var(--brand);border-bottom-color:var(--brand)}
+  main{max-width:860px;margin:0 auto;padding:16px 12px 100px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;margin-bottom:12px}
+  h2{font-size:16px;margin:4px 0 10px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .spacer{flex:1}
+  .muted{color:var(--muted)} .small{font-size:12.5px}
+  .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .in{color:var(--in)} .out{color:var(--out)}
+  button.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+  button.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  @media (prefers-color-scheme:dark){button.btn.primary{color:#062a27}}
+  button.btn.danger{color:var(--out)}
+  button.btn.sm{padding:5px 10px;font-size:13px}
+  button.icon{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:4px 6px;border-radius:6px}
+  button.icon:hover{background:var(--brand-soft)}
+  label{display:block;font-size:12.5px;color:var(--muted);font-weight:600;margin-bottom:4px}
+  input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--bg);color:var(--ink)}
+  input:focus,select:focus{outline:2px solid var(--brand);outline-offset:-1px}
+  .grid{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+  .grid .full{grid-column:1/-1}
+  .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{flex:1;border:0;background:var(--bg);padding:10px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+  .seg button.on.in{background:var(--in);color:#fff}
+  .seg button.on.out{background:var(--out);color:#fff}
+  .pots{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+  .pot{cursor:pointer}
+  .pot .name{font-weight:700}
+  .pot .bal{font-size:22px;font-weight:700;margin:4px 0}
+  .bar{height:9px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px}
+  .bar>div{height:100%;background:var(--brand);border-radius:99px;transition:width .4s}
+  .bar.done>div{background:var(--in)}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.3px}
+  td.r,th.r{text-align:right}
+  .tag{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand);font-weight:600}
+  .empty{text-align:center;padding:30px 10px;color:var(--muted)}
+  .fab{position:fixed;right:18px;bottom:max(18px,env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;z-index:10}
+  @media (prefers-color-scheme:dark){.fab{color:#062a27}}
+  dialog{border:0;border-radius:18px;padding:0;width:min(520px,94vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  dialog form{padding:18px}
+  dialog h3{margin:0 0 14px}
+  .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+  .warnbox{background:#fef3c7;color:#7c4a03;border-radius:10px;padding:8px 10px;font-size:13px;margin-top:10px}
+  @media (prefers-color-scheme:dark){.warnbox{background:#3a2c0a;color:#fcd34d}}
+  .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#18211f;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1}
+  .filters{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}
+  @media (max-width:640px){
+    .filters{grid-template-columns:1fr 1fr}
+    .hide-sm{display:none}
+    .grid{grid-template-columns:1fr}
+  }
+  .entry-reason{font-weight:600}
+  .show-sm{display:none}
+  @media (max-width:640px){.show-sm{display:inline}}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:99px;padding:4px 6px 4px 12px;font-size:13.5px}
+  .mbar{display:flex;gap:3px;align-items:flex-end;height:70px}
+  .mbar div{width:12px;border-radius:3px 3px 0 0}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="label">Total savings 💰</div>
+  <div class="total num" id="grandTotal">₱0.00</div>
+  <div class="sub" id="headerSub"></div>
+</header>
+
+<nav>
+  <button data-tab="overview" class="active">🏦 Pots</button>
+  <button data-tab="entries">📒 Entries</button>
+  <button data-tab="monthly">📅 Monthly</button>
+  <button data-tab="settings">⚙️ Settings</button>
+</nav>
+
+<main>
+  <!-- OVERVIEW -->
+  <section id="tab-overview">
+    <div class="row" style="margin-bottom:10px">
+      <h2 style="margin:0">Your savings pots</h2><span class="spacer"></span>
+      <button class="btn sm" id="addPotBtn">＋ New pot</button>
+    </div>
+    <div class="pots" id="potList"></div>
+    <div class="card" style="margin-top:12px">
+      <h2>Recent entries</h2>
+      <div id="recentList"></div>
+    </div>
+  </section>
+
+  <!-- ENTRIES -->
+  <section id="tab-entries" hidden>
+    <div class="card">
+      <div class="filters">
+        <div><label>Pot</label><select id="fPot"></select></div>
+        <div><label>Type</label><select id="fType"><option value="">All</option><option value="in">Incoming</option><option value="out">Outgoing</option></select></div>
+        <div><label>Category</label><select id="fCat"></select></div>
+        <div><label>Month</label><select id="fMonth"></select></div>
+        <div class="full" style="grid-column:1/-1"><label>Search reason</label><input id="fSearch" placeholder="e.g. salary, rent…"></div>
+      </div>
+      <div class="row small muted" style="margin-top:10px">
+        <span id="filterSummary"></span><span class="spacer"></span>
+        <button class="btn sm" id="exportFilteredBtn">⬇️ Export these (CSV)</button>
+      </div>
+    </div>
+    <div class="card" style="padding:6px 10px">
+      <table>
+        <thead><tr>
+          <th class="hide-sm">Date</th><th>Reason</th><th class="hide-sm">Pot</th>
+          <th class="r">Amount</th><th class="r">Balance</th><th></th>
+        </tr></thead>
+        <tbody id="entryRows"></tbody>
+      </table>
+      <div id="entryEmpty" class="empty" hidden>No entries match these filters.</div>
+    </div>
+    <p class="small muted">“Balance” is the running balance after each entry, for the pot you picked above (or all pots combined).</p>
+  </section>
+
+  <!-- MONTHLY -->
+  <section id="tab-monthly" hidden>
+    <div class="card">
+      <div class="row"><h2 style="margin:0">Monthly summary</h2><span class="spacer"></span>
+        <select id="mPot" style="width:auto"></select></div>
+    </div>
+    <div class="card" style="padding:6px 10px">
+      <table>
+        <thead><tr><th>Month</th><th class="r">In</th><th class="r">Out</th><th class="r">Net</th><th class="r hide-sm">End balance</th></tr></thead>
+        <tbody id="monthRows"></tbody>
+      </table>
+      <div id="monthEmpty" class="empty" hidden>No entries yet.</div>
+    </div>
+    <div class="card">
+      <h2>Where the money went (by category)</h2>
+      <div id="catBreakdown"></div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="tab-settings" hidden>
+    <div class="card">
+      <h2>Categories</h2>
+      <div class="chips" id="catChips"></div>
+      <div class="row" style="margin-top:10px">
+        <input id="newCat" placeholder="New category" style="flex:1">
+        <button class="btn sm" id="addCatBtn">Add</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Export & backup</h2>
+      <p class="small muted" style="margin-top:0">Your data is stored only in this browser on this device. Download a backup now and then, and use it to move your data to another phone or computer.</p>
+      <div class="row">
+        <button class="btn" id="exportCsvBtn">⬇️ Export all entries (CSV / Excel)</button>
+        <button class="btn" id="backupBtn">💾 Download backup</button>
+        <button class="btn" id="restoreBtn">📂 Restore backup</button>
+        <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+      </div>
+      <p class="small muted" id="lastBackup"></p>
+    </div>
+    <div class="card">
+      <h2>Danger zone</h2>
+      <button class="btn danger" id="wipeBtn">🗑️ Delete all data</button>
+    </div>
+  </section>
+</main>
+
+<button class="fab" id="fab" title="Add entry">＋</button>
+
+<!-- ENTRY DIALOG -->
+<dialog id="entryDlg">
+  <form method="dialog" id="entryForm">
+    <h3 id="entryTitle">New entry</h3>
+    <div class="seg" style="margin-bottom:12px">
+      <button type="button" data-type="in" class="in">⬆️ Incoming</button>
+      <button type="button" data-type="out" class="out">⬇️ Outgoing</button>
+    </div>
+    <div class="grid">
+      <div><label>Amount (₱)</label><input id="eAmount" type="number" inputmode="decimal" step="0.01" min="0.01" required></div>
+      <div><label>Date</label><input id="eDate" type="date" required></div>
+      <div><label>Pot</label><select id="ePot" required></select></div>
+      <div><label>Category</label><select id="eCat"></select></div>
+      <div class="full"><label>Reason</label><input id="eReason" placeholder="e.g. December salary, emergency vet bill" required maxlength="140"></div>
+    </div>
+    <div id="eWarn" class="warnbox" hidden></div>
+    <div class="actions">
+      <button type="button" class="btn danger" id="eDelete" hidden>Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- POT DIALOG -->
+<dialog id="potDlg">
+  <form method="dialog" id="potForm">
+    <h3 id="potTitle">New pot</h3>
+    <div class="grid">
+      <div class="full"><label>Pot name</label><input id="pName" required maxlength="40" placeholder="e.g. Emergency fund"></div>
+      <div><label>Emoji</label><input id="pEmoji" maxlength="4" placeholder="🏦"></div>
+      <div><label>Goal amount (₱, optional)</label><input id="pGoal" type="number" inputmode="decimal" step="0.01" min="0"></div>
+      <div class="full"><label>Target date (optional)</label><input id="pDate" type="date"></div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn danger" id="pDelete" hidden>Delete pot</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+const KEY = 'savingsTracker.v1';
+const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+const fmt = n => peso.format(n);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const monthLabel = ym => { const [y, m] = ym.split('-'); return new Date(+y, +m - 1, 1).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' }); };
+const dateLabel = d => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = id => document.getElementById(id);
+// Amounts stored as integer centavos to avoid floating-point drift.
+const toC = v => Math.round(parseFloat(v) * 100);
+const fromC = c => c / 100;
+
+const DEFAULT = () => ({
+  version: 1,
+  pots: [
+    { id: uid(), name: 'Emergency Fund', emoji: '🛟', goal: 0, targetDate: '' },
+    { id: uid(), name: 'General Savings', emoji: '🏦', goal: 0, targetDate: '' }
+  ],
+  categories: ['Salary', 'Side income', 'Gift', 'Interest', 'Bills', 'Emergency', 'Shopping', 'Travel', 'Other'],
+  entries: [],
+  lastBackup: null
+});
+
+let state;
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    state = raw ? JSON.parse(raw) : DEFAULT();
+  } catch (e) { state = DEFAULT(); }
+  state.pots ||= []; state.categories ||= []; state.entries ||= [];
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch (e) { toast('⚠️ Could not save. Storage may be full or blocked.'); }
+}
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+
+const signed = e => e.type === 'in' ? e.amount : -e.amount;
+const sortChrono = (a, b) => a.date.localeCompare(b.date) || a.created - b.created;
+const potById = id => state.pots.find(p => p.id === id);
+const potBalance = id => state.entries.filter(e => e.potId === id).reduce((s, e) => s + signed(e), 0);
+const total = () => state.entries.reduce((s, e) => s + signed(e), 0);
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== 'tab-' + b.dataset.tab);
+  render();
+}));
+
+/* ---------- Render ---------- */
+function render() {
+  $('grandTotal').textContent = fmt(fromC(total()));
+  const now = today().slice(0, 7);
+  const thisMonth = state.entries.filter(e => e.date.startsWith(now));
+  const mIn = thisMonth.filter(e => e.type === 'in').reduce((s, e) => s + e.amount, 0);
+  const mOut = thisMonth.filter(e => e.type === 'out').reduce((s, e) => s + e.amount, 0);
+  $('headerSub').textContent = `This month: +${fmt(fromC(mIn))} in · −${fmt(fromC(mOut))} out · ${state.pots.length} pot${state.pots.length === 1 ? '' : 's'}`;
+  renderPots(); renderRecent(); fillSelects(); renderEntries(); renderMonthly(); renderSettings();
+}
+
+function renderPots() {
+  const el = $('potList');
+  if (!state.pots.length) { el.innerHTML = '<div class="card empty">No pots yet. Tap “＋ New pot” to create one.</div>'; return; }
+  el.innerHTML = state.pots.map(p => {
+    const bal = potBalance(p.id);
+    const goal = p.goal || 0;
+    let goalHtml = '<div class="small muted">No goal set</div>';
+    if (goal > 0) {
+      const pct = Math.max(0, Math.min(100, bal / goal * 100));
+      const remaining = Math.max(0, goal - bal);
+      let pace = '';
+      if (p.targetDate && remaining > 0) {
+        const months = monthsUntil(p.targetDate);
+        pace = months > 0 ? ` · save ~${fmt(fromC(Math.ceil(remaining / months)))}/mo to hit it by ${dateLabel(p.targetDate)}` : ' · target date passed';
+      }
+      goalHtml = `<div class="bar ${pct >= 100 ? 'done' : ''}"><div style="width:${pct}%"></div></div>
+        <div class="small muted" style="margin-top:6px">${pct >= 100 ? '🎉 Goal reached!' : `${pct.toFixed(0)}% of ${fmt(fromC(goal))} · ${fmt(fromC(remaining))} to go`}${pace}</div>`;
+    }
+    return `<div class="card pot" data-pot="${p.id}">
+      <div class="row"><span class="name">${esc(p.emoji || '🏦')} ${esc(p.name)}</span><span class="spacer"></span>
+      <button class="icon" data-editpot="${p.id}" title="Edit pot">✏️</button></div>
+      <div class="bal num ${bal < 0 ? 'out' : ''}">${fmt(fromC(bal))}</div>${goalHtml}</div>`;
+  }).join('');
+}
+function monthsUntil(d) {
+  const t = new Date(d + 'T00:00:00'), n = new Date();
+  const m = (t.getFullYear() - n.getFullYear()) * 12 + (t.getMonth() - n.getMonth()) + (t.getDate() >= n.getDate() ? 0 : -1);
+  return Math.max(m, t > n ? 1 : 0);
+}
+
+function entryRow(e, bal, showBal = true) {
+  const p = potById(e.potId);
+  return `<tr>
+    <td class="num small hide-sm">${dateLabel(e.date)}</td>
+    <td><div class="entry-reason">${esc(e.reason)}</div>
+      <div class="small muted"><span class="show-sm">${dateLabel(e.date)} · ${p ? esc(p.emoji + ' ' + p.name) : 'Deleted pot'}<br></span>${e.category ? `<span class="tag">${esc(e.category)}</span>` : ''}</div></td>
+    <td class="hide-sm small">${p ? esc(p.emoji + ' ' + p.name) : '<span class="muted">Deleted pot</span>'}</td>
+    <td class="r num ${e.type}">${e.type === 'in' ? '+' : '−'}${fmt(fromC(e.amount))}</td>
+    ${showBal ? `<td class="r num">${fmt(fromC(bal))}</td>` : ''}
+    <td class="r"><button class="icon" data-edit="${e.id}" title="Edit">✏️</button></td></tr>`;
+}
+
+function renderRecent() {
+  const list = [...state.entries].sort(sortChrono).reverse().slice(0, 6);
+  $('recentList').innerHTML = list.length
+    ? `<table><tbody>${list.map(e => entryRow(e, 0, false)).join('')}</tbody></table>`
+    : '<div class="empty">No entries yet. Tap ＋ to add your first deposit 💸</div>';
+}
+
+function fillSelects() {
+  const potOpts = state.pots.map(p => `<option value="${p.id}">${esc(p.emoji + ' ' + p.name)}</option>`).join('');
+  setOpts('fPot', '<option value="">All pots</option>' + potOpts);
+  setOpts('mPot', '<option value="">All pots</option>' + potOpts);
+  const catsUsed = new Set([...state.categories, ...state.entries.map(e => e.category).filter(Boolean)]);
+  setOpts('fCat', '<option value="">All</option>' + [...catsUsed].map(c => `<option>${esc(c)}</option>`).join(''));
+  const months = [...new Set(state.entries.map(e => e.date.slice(0, 7)))].sort().reverse();
+  setOpts('fMonth', '<option value="">All time</option>' + months.map(m => `<option value="${m}">${monthLabel(m)}</option>`).join(''));
+}
+function setOpts(id, html) { const s = $(id), v = s.value; s.innerHTML = html; if ([...s.options].some(o => o.value === v)) s.value = v; }
+
+function filtered() {
+  const pot = $('fPot').value, type = $('fType').value, cat = $('fCat').value, mon = $('fMonth').value, q = $('fSearch').value.trim().toLowerCase();
+  return { pot, list: [...state.entries].sort(sortChrono), match: e =>
+    (!pot || e.potId === pot) && (!type || e.type === type) && (!cat || e.category === cat) &&
+    (!mon || e.date.startsWith(mon)) && (!q || e.reason.toLowerCase().includes(q)) };
+}
+
+function renderEntries() {
+  const { pot, list, match } = filtered();
+  // Running balance is computed across ALL entries of the chosen pot (or all pots), so it stays correct when other filters are on.
+  let run = 0; const rows = []; let sIn = 0, sOut = 0;
+  for (const e of list) {
+    if (pot && e.potId !== pot) continue;
+    run += signed(e);
+    if (match(e)) { rows.push(entryRow(e, run)); e.type === 'in' ? sIn += e.amount : sOut += e.amount; }
+  }
+  rows.reverse();
+  $('entryRows').innerHTML = rows.join('');
+  $('entryEmpty').hidden = rows.length > 0;
+  $('filterSummary').textContent = `${rows.length} entr${rows.length === 1 ? 'y' : 'ies'} · +${fmt(fromC(sIn))} / −${fmt(fromC(sOut))}`;
+}
+['fPot', 'fType', 'fCat', 'fMonth'].forEach(id => $(id).addEventListener('change', renderEntries));
+$('fSearch').addEventListener('input', renderEntries);
+
+function renderMonthly() {
+  const pot = $('mPot').value;
+  const list = state.entries.filter(e => !pot || e.potId === pot).sort(sortChrono);
+  const months = new Map(); let run = 0;
+  for (const e of list) {
+    const m = e.date.slice(0, 7);
+    if (!months.has(m)) months.set(m, { in: 0, out: 0, end: 0 });
+    const r = months.get(m); r[e.type] += e.amount; run += signed(e); r.end = run;
+  }
+  const arr = [...months.entries()].reverse();
+  $('monthEmpty').hidden = arr.length > 0;
+  $('monthRows').innerHTML = arr.map(([m, r]) => {
+    const net = r.in - r.out;
+    return `<tr><td>${monthLabel(m)}</td><td class="r num in">+${fmt(fromC(r.in))}</td><td class="r num out">−${fmt(fromC(r.out))}</td>
+      <td class="r num ${net >= 0 ? 'in' : 'out'}"><b>${net >= 0 ? '+' : '−'}${fmt(fromC(Math.abs(net)))}</b></td><td class="r num hide-sm">${fmt(fromC(r.end))}</td></tr>`;
+  }).join('');
+  // Category breakdown of outgoing
+  const byCat = {};
+  list.filter(e => e.type === 'out').forEach(e => { const c = e.category || 'Uncategorized'; byCat[c] = (byCat[c] || 0) + e.amount; });
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const max = cats[0]?.[1] || 1;
+  $('catBreakdown').innerHTML = cats.length ? cats.map(([c, v]) => `
+    <div style="margin-bottom:10px"><div class="row small"><b>${esc(c)}</b><span class="spacer"></span><span class="num out">${fmt(fromC(v))}</span></div>
+    <div class="bar"><div style="width:${v / max * 100}%;background:var(--out)"></div></div></div>`).join('')
+    : '<div class="muted small">No outgoing entries yet.</div>';
+}
+$('mPot').addEventListener('change', renderMonthly);
+
+function renderSettings() {
+  $('catChips').innerHTML = state.categories.map((c, i) => `<span class="chip">${esc(c)}<button class="icon" data-delcat="${i}" title="Remove">✕</button></span>`).join('') || '<span class="muted small">No categories.</span>';
+  $('lastBackup').textContent = state.lastBackup ? `Last backup: ${new Date(state.lastBackup).toLocaleString('en-PH')}` : 'No backup downloaded yet.';
+}
+
+/* ---------- Entry dialog ---------- */
+let editingEntry = null, entryType = 'in';
+function setType(t) { entryType = t; document.querySelectorAll('#entryDlg .seg button').forEach(b => b.classList.toggle('on', b.dataset.type === t)); checkWarn(); }
+document.querySelectorAll('#entryDlg .seg button').forEach(b => b.addEventListener('click', () => setType(b.dataset.type)));
+
+function openEntry(id, presetPot) {
+  if (!state.pots.length) { toast('Create a pot first 🏦'); openPot(); return; }
+  editingEntry = id ? state.entries.find(e => e.id === id) : null;
+  const e = editingEntry;
+  $('entryTitle').textContent = e ? 'Edit entry' : 'New entry';
+  $('ePot').innerHTML = state.pots.map(p => `<option value="${p.id}">${esc(p.emoji + ' ' + p.name)}</option>`).join('');
+  $('eCat').innerHTML = '<option value="">— none —</option>' + state.categories.map(c => `<option>${esc(c)}</option>`).join('')
+    + (e?.category && !state.categories.includes(e.category) ? `<option>${esc(e.category)}</option>` : '');
+  $('eAmount').value = e ? fromC(e.amount).toFixed(2) : '';
+  $('eDate').value = e ? e.date : today();
+  $('ePot').value = e ? e.potId : (presetPot || $('fPot').value || state.pots[0].id);
+  $('eCat').value = e ? (e.category || '') : '';
+  $('eReason').value = e ? e.reason : '';
+  $('eDelete').hidden = !e;
+  setType(e ? e.type : 'in');
+  $('entryDlg').showModal();
+  if (!e) $('eAmount').focus();
+}
+function checkWarn() {
+  const amt = toC($('eAmount').value || 0), potId = $('ePot').value;
+  let bal = potId ? potBalance(potId) : 0;
+  if (editingEntry && editingEntry.potId === potId) bal -= signed(editingEntry);
+  const w = $('eWarn');
+  if (entryType === 'out' && amt > 0 && amt > bal) {
+    w.hidden = false; w.textContent = `⚠️ This is more than the pot's balance (${fmt(fromC(bal))}). It will go negative. You can still save it.`;
+  } else w.hidden = true;
+}
+['eAmount', 'ePot'].forEach(id => $(id).addEventListener('input', checkWarn));
+
+$('entryForm').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const amount = toC($('eAmount').value);
+  if (!(amount > 0)) { toast('Enter an amount above ₱0'); return; }
+  const data = { type: entryType, amount, date: $('eDate').value, potId: $('ePot').value, category: $('eCat').value, reason: $('eReason').value.trim() };
+  if (!data.reason) { toast('Add a reason'); return; }
+  if (editingEntry) Object.assign(editingEntry, data);
+  else state.entries.push({ id: uid(), created: Date.now(), ...data });
+  save(); $('entryDlg').close(); render();
+  toast(editingEntry ? 'Entry updated ✅' : (data.type === 'in' ? 'Saved! 💚' : 'Withdrawal saved'));
+});
+$('eDelete').addEventListener('click', () => {
+  if (!editingEntry || !confirm('Delete this entry? This cannot be undone.')) return;
+  state.entries = state.entries.filter(e => e !== editingEntry);
+  save(); $('entryDlg').close(); render(); toast('Entry deleted');
+});
+
+/* ---------- Pot dialog ---------- */
+let editingPot = null;
+function openPot(id) {
+  editingPot = id ? potById(id) : null;
+  const p = editingPot;
+  $('potTitle').textContent = p ? 'Edit pot' : 'New pot';
+  $('pName').value = p?.name || ''; $('pEmoji').value = p?.emoji || '';
+  $('pGoal').value = p?.goal ? fromC(p.goal).toFixed(2) : ''; $('pDate').value = p?.targetDate || '';
+  $('pDelete').hidden = !p;
+  $('potDlg').showModal(); $('pName').focus();
+}
+$('potForm').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const name = $('pName').value.trim(); if (!name) return;
+  const data = { name, emoji: $('pEmoji').value.trim() || '🏦', goal: $('pGoal').value ? toC($('pGoal').value) : 0, targetDate: $('pDate').value };
+  if (editingPot) Object.assign(editingPot, data); else state.pots.push({ id: uid(), ...data });
+  save(); $('potDlg').close(); render(); toast('Pot saved ✅');
+});
+$('pDelete').addEventListener('click', () => {
+  const p = editingPot; if (!p) return;
+  const n = state.entries.filter(e => e.potId === p.id).length;
+  if (!confirm(n ? `Delete “${p.name}” and its ${n} entr${n === 1 ? 'y' : 'ies'}? This cannot be undone.` : `Delete “${p.name}”?`)) return;
+  state.pots = state.pots.filter(x => x !== p);
+  state.entries = state.entries.filter(e => e.potId !== p.id);
+  save(); $('potDlg').close(); render(); toast('Pot deleted');
+});
+
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+
+/* ---------- Delegated clicks ---------- */
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-edit],[data-editpot],[data-delcat],[data-pot]');
+  if (!t) return;
+  if (t.dataset.edit) openEntry(t.dataset.edit);
+  else if (t.dataset.editpot) { ev.stopPropagation(); openPot(t.dataset.editpot); }
+  else if (t.dataset.delcat !== undefined) { state.categories.splice(+t.dataset.delcat, 1); save(); render(); }
+  else if (t.dataset.pot) { // tap a pot card → show its entries
+    $('fPot').value = t.dataset.pot; ['fType', 'fCat', 'fMonth'].forEach(id => $(id).value = ''); $('fSearch').value = '';
+    document.querySelector('nav button[data-tab="entries"]').click();
+  }
+});
+$('fab').addEventListener('click', () => openEntry(null));
+$('addPotBtn').addEventListener('click', () => openPot());
+$('addCatBtn').addEventListener('click', () => {
+  const c = $('newCat').value.trim(); if (!c) return;
+  if (state.categories.some(x => x.toLowerCase() === c.toLowerCase())) { toast('Already exists'); return; }
+  state.categories.push(c); $('newCat').value = ''; save(); render();
+});
+$('newCat').addEventListener('keydown', e => { if (e.key === 'Enter') $('addCatBtn').click(); });
+
+/* ---------- Export / backup ---------- */
+function download(name, content, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function csvCell(v) { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
+function exportCsv(entries, potFilter) {
+  const sorted = [...entries].sort(sortChrono);
+  // Running balance per pot (or overall) across all entries in scope
+  const scope = [...state.entries].filter(e => !potFilter || e.potId === potFilter).sort(sortChrono);
+  const runMap = new Map(); let run = 0;
+  scope.forEach(e => { run += signed(e); runMap.set(e.id, run); });
+  const head = ['Date', 'Type', 'Amount (PHP)', 'Signed amount', 'Pot', 'Category', 'Reason', potFilter ? 'Pot balance after' : 'Total balance after'];
+  const lines = [head.join(',')].concat(sorted.map(e => {
+    const p = potById(e.potId);
+    return [e.date, e.type === 'in' ? 'Incoming' : 'Outgoing', fromC(e.amount).toFixed(2), fromC(signed(e)).toFixed(2),
+      p ? p.name : 'Deleted pot', e.category || '', e.reason, fromC(runMap.get(e.id) ?? 0).toFixed(2)].map(csvCell).join(',');
+  }));
+  download(`savings-${today()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+  toast('CSV downloaded ⬇️');
+}
+$('exportCsvBtn').addEventListener('click', () => state.entries.length ? exportCsv(state.entries, '') : toast('No entries to export'));
+$('exportFilteredBtn').addEventListener('click', () => {
+  const { pot, list, match } = filtered(); const rows = list.filter(match);
+  rows.length ? exportCsv(rows, pot) : toast('No entries to export');
+});
+$('backupBtn').addEventListener('click', () => {
+  state.lastBackup = Date.now(); save();
+  download(`savings-backup-${today()}.json`, JSON.stringify(state, null, 2), 'application/json');
+  renderSettings(); toast('Backup downloaded 💾');
+});
+$('restoreBtn').addEventListener('click', () => $('restoreFile').click());
+$('restoreFile').addEventListener('change', async ev => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.pots) || !Array.isArray(d.entries)) throw new Error('bad');
+    if (!confirm(`Restore this backup (${d.pots.length} pots, ${d.entries.length} entries)? It will REPLACE the data currently in this browser.`)) return;
+    state = { ...DEFAULT(), ...d }; save(); render(); toast('Backup restored ✅');
+  } catch (e) { toast('⚠️ That file is not a valid backup'); }
+});
+$('wipeBtn').addEventListener('click', () => {
+  if (!confirm('Delete ALL pots and entries from this browser? Download a backup first if you might need them.')) return;
+  if (!confirm('Are you really sure? This cannot be undone.')) return;
+  localStorage.removeItem(KEY); load(); render(); toast('All data deleted');
+});
+
+load(); render();
+})();
+</script>
+</body>
+</html>
