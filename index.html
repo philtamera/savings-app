@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#0a0a0a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Savings">
 <title>Savings Tracker</title>
@@ -14,75 +14,109 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
   :root{
-    --bg:#f4f6f5; --card:#fff; --ink:#18211f; --muted:#64716d; --line:#e2e7e5;
-    --brand:#0f766e; --brand-soft:#dff3f0; --in:#15803d; --out:#b91c1c; --warn:#b45309;
-    --radius:14px; --shadow:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.04);
-  }
-  @media (prefers-color-scheme:dark){
-    :root{ --bg:#0f1413; --card:#182120; --ink:#e7eeec; --muted:#93a39e; --line:#26312f;
-      --brand:#2dd4bf; --brand-soft:#123532; --in:#4ade80; --out:#f87171; --warn:#fbbf24;
-      --shadow:none; }
+    --bg:#070707; --ink:#f3e7c8; --muted:#a8987a; --line:rgba(212,175,55,.22);
+    --gold:#d4af37; --gold-hi:#f6e3a1; --gold-lo:#8a6a1f;
+    --gold-grad:linear-gradient(135deg,#8a6a1f 0%,#e9cf7a 30%,#fff1bd 48%,#c9a136 62%,#7d5e17 100%);
+    --glass:rgba(14,14,14,.62); --glass-hi:rgba(40,36,28,.35);
+    --in:#7fd39a; --out:#ff8a80; --warn:#f3c969;
+    --radius:20px;
   }
   *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45}
-  header{background:var(--brand);color:#fff;padding:18px 16px 14px;padding-top:max(18px,env(safe-area-inset-top))}
-  @media (prefers-color-scheme:dark){header{background:#0d3b37}}
-  header .label{opacity:.85;font-size:13px}
-  header .total{font-size:32px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
-  header .sub{font-size:13px;opacity:.9;margin-top:2px}
-  nav{display:flex;gap:4px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;overflow-x:auto}
-  nav button{flex:1;min-width:80px;border:0;background:none;padding:12px 8px;font:inherit;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer}
-  nav button.active{color:var(--brand);border-bottom-color:var(--brand)}
-  main{max-width:860px;margin:0 auto;padding:16px 12px 100px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;margin-bottom:12px}
-  h2{font-size:16px;margin:4px 0 10px}
+  html{background:var(--bg)}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);font-size:15px;line-height:1.45;min-height:100vh;background:transparent}
+  /* Textured black backdrop with soft gold streaks (fixed, so it doesn't scroll) */
+  .backdrop{position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+      radial-gradient(120% 60% at 50% -10%,rgba(212,175,55,.10),transparent 60%),
+      linear-gradient(118deg,transparent 36%,rgba(212,175,55,.16) 39%,rgba(255,236,170,.30) 40%,rgba(212,175,55,.10) 42%,transparent 46%),
+      linear-gradient(64deg,transparent 58%,rgba(212,175,55,.10) 61%,rgba(255,236,170,.22) 62.2%,rgba(212,175,55,.06) 64%,transparent 68%),
+      linear-gradient(150deg,transparent 70%,rgba(212,175,55,.12) 74%,transparent 79%),
+      radial-gradient(80% 50% at 80% 110%,rgba(212,175,55,.08),transparent 70%),
+      #070707}
+  .backdrop::after{content:"";position:absolute;inset:0;opacity:.35;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+  /* Glass surface with a metallic gold border */
+  .glass{position:relative;background:linear-gradient(160deg,rgba(38,34,26,.42),rgba(8,8,8,.72));
+    border:0;border-radius:var(--radius);isolation:isolate;
+    -webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);
+    box-shadow:0 12px 32px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,240,200,.06)}
+  .glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.6px;background:var(--gold-grad);pointer-events:none;
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+    mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+  .gold-text{background:var(--gold-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+  header{padding:18px 18px 14px;padding-top:max(18px,env(safe-area-inset-top));
+    background:linear-gradient(180deg,rgba(10,10,10,.85),rgba(10,10,10,.55));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  header .brand{width:46px;height:46px;border-radius:50%;box-shadow:0 0 0 1px rgba(212,175,55,.35),0 4px 16px rgba(212,175,55,.18)}
+  header .label{color:var(--gold-hi);font-size:14px;opacity:.9}
+  header .total{font-size:36px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums;line-height:1.15}
+  header .sub{font-size:13px;color:var(--muted);margin-top:4px}
+  #installBtn{border:1.4px solid transparent;background:linear-gradient(#141414,#141414) padding-box,var(--gold-grad) border-box;color:var(--gold-hi);border-radius:99px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+
+  nav{display:flex;position:sticky;top:0;z-index:5;overflow-x:auto;
+    background:rgba(10,10,10,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    border-top:1px solid rgba(212,175,55,.45);border-bottom:1px solid rgba(212,175,55,.45)}
+  nav button{flex:1 0 auto;white-space:nowrap;border:0;background:none;padding:13px 8px;font:inherit;font-weight:700;color:#d9c79a;border-bottom:3px solid transparent;cursor:pointer;position:relative}
+  nav button.active{color:var(--gold-hi)}
+  nav button.active::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--gold-grad);border-radius:3px}
+
+  main{max-width:860px;margin:0 auto;padding:18px 14px 110px}
+  .card{padding:16px;margin-bottom:14px}
+  h2{font-size:17px;margin:4px 0 10px;color:var(--gold-hi)}
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .spacer{flex:1}
   .muted{color:var(--muted)} .small{font-size:12.5px}
   .num{font-variant-numeric:tabular-nums;white-space:nowrap}
   .in{color:var(--in)} .out{color:var(--out)}
-  button.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
-  button.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
-  @media (prefers-color-scheme:dark){button.btn.primary{color:#062a27}}
+
+  button.btn{border:1.4px solid transparent;background:linear-gradient(#121212,#121212) padding-box,linear-gradient(135deg,rgba(212,175,55,.7),rgba(212,175,55,.25)) border-box;color:var(--ink);padding:9px 14px;border-radius:12px;font:inherit;font-weight:700;cursor:pointer}
+  button.btn.primary,#addPotBtn{background:var(--gold-grad);color:#1a1405;border:0;box-shadow:0 4px 14px rgba(212,175,55,.25),inset 0 1px 0 rgba(255,255,255,.4)}
   button.btn.danger{color:var(--out)}
-  button.btn.sm{padding:5px 10px;font-size:13px}
-  button.icon{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:4px 6px;border-radius:6px}
-  button.icon:hover{background:var(--brand-soft)}
+  button.btn.sm{padding:6px 12px;font-size:13px}
+  button.icon{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:4px 6px;border-radius:8px}
+  button.icon:hover{background:rgba(212,175,55,.12)}
+
   label{display:block;font-size:12.5px;color:var(--muted);font-weight:600;margin-bottom:4px}
-  input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--bg);color:var(--ink)}
-  input:focus,select:focus{outline:2px solid var(--brand);outline-offset:-1px}
+  input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font:inherit;background:rgba(0,0,0,.45);color:var(--ink);color-scheme:dark}
+  input::placeholder{color:#6f6553}
+  input:focus,select:focus{outline:1.5px solid var(--gold);outline-offset:-1px}
+  select option{background:#111;color:var(--ink)}
   .grid{display:grid;gap:10px;grid-template-columns:1fr 1fr}
   .grid .full{grid-column:1/-1}
-  .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-  .seg button{flex:1;border:0;background:var(--bg);padding:10px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
-  .seg button.on.in{background:var(--in);color:#fff}
-  .seg button.on.out{background:var(--out);color:#fff}
-  .pots{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
-  .pot{cursor:pointer}
-  .pot .name{font-weight:700}
-  .pot .bal{font-size:22px;font-weight:700;margin:4px 0}
-  .bar{height:9px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px}
-  .bar>div{height:100%;background:var(--brand);border-radius:99px;transition:width .4s}
-  .bar.done>div{background:var(--in)}
+
+  .seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:rgba(0,0,0,.4)}
+  .seg button{flex:1;border:0;background:none;padding:10px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
+  .seg button.on.in{background:linear-gradient(135deg,#1f5b36,#2e8a52);color:#eafff0}
+  .seg button.on.out{background:linear-gradient(135deg,#6b1f1f,#a53131);color:#fff0ee}
+
+  .pots{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+  .pot{cursor:pointer;margin-bottom:0}
+  .pot .name{font-weight:700;color:var(--gold-hi);font-size:16px}
+  .pot .bal{font-size:26px;font-weight:800;margin:6px 0 2px}
+  .bar{height:9px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden;margin-top:10px;box-shadow:inset 0 0 0 1px rgba(212,175,55,.18)}
+  .bar>div{height:100%;background:var(--gold-grad);border-radius:99px;transition:width .4s}
+  .bar.done>div{background:linear-gradient(90deg,#2e8a52,#7fd39a)}
+
   table{width:100%;border-collapse:collapse}
-  th,td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-  th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.3px}
+  th,td{padding:10px 6px;border-bottom:1px solid rgba(212,175,55,.14);text-align:left;vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  th{font-size:11.5px;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
   td.r,th.r{text-align:right}
-  .tag{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand);font-weight:600}
-  .empty{text-align:center;padding:30px 10px;color:var(--muted)}
-  .fab{position:fixed;right:18px;bottom:max(18px,env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;z-index:10}
-  @media (prefers-color-scheme:dark){.fab{color:#062a27}}
-  dialog{border:0;border-radius:18px;padding:0;width:min(520px,94vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.3)}
-  dialog::backdrop{background:rgba(0,0,0,.45)}
-  dialog form{padding:18px}
-  dialog h3{margin:0 0 14px}
+  .tag{display:inline-block;font-size:11.5px;padding:1px 9px;border-radius:99px;background:rgba(212,175,55,.14);color:var(--gold-hi);font-weight:600;border:1px solid rgba(212,175,55,.3)}
+  .empty{text-align:center;padding:30px 10px;color:#d9c79a}
+
+  .fab{position:fixed;right:20px;bottom:max(20px,env(safe-area-inset-bottom));width:62px;height:62px;border-radius:50%;border:0;background:var(--gold-grad);color:#1a1405;font-size:32px;font-weight:300;cursor:pointer;z-index:10;box-shadow:0 8px 24px rgba(0,0,0,.6),0 0 0 1px rgba(255,236,170,.4),inset 0 2px 0 rgba(255,255,255,.45)}
+
+  dialog{border:0;padding:0;width:min(520px,94vw);color:var(--ink);background:transparent;overflow:visible}
+  dialog::backdrop{background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  dialog form{padding:20px;background:linear-gradient(160deg,#1c1913,#0b0b0b) padding-box,var(--gold-grad) border-box;border:1.6px solid transparent;border-radius:22px;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 20px 60px rgba(0,0,0,.7)}
+  dialog h3{margin:0 0 14px;color:var(--gold-hi)}
   .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
-  .warnbox{background:#fef3c7;color:#7c4a03;border-radius:10px;padding:8px 10px;font-size:13px;margin-top:10px}
-  @media (prefers-color-scheme:dark){.warnbox{background:#3a2c0a;color:#fcd34d}}
-  .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#18211f;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:50}
+  .warnbox{background:rgba(243,201,105,.12);border:1px solid rgba(243,201,105,.35);color:var(--warn);border-radius:12px;padding:8px 10px;font-size:13px;margin-top:10px}
+  .toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:rgba(20,18,12,.92);color:var(--gold-hi);border:1px solid rgba(212,175,55,.5);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:50;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
   .toast.show{opacity:1}
   .filters{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}
   @media (max-width:640px){
+    nav button{font-size:14px;padding:13px 6px}
     .filters{grid-template-columns:1fr 1fr}
     .hide-sm{display:none}
     .grid{grid-template-columns:1fr}
@@ -91,17 +125,23 @@
   .show-sm{display:none}
   @media (max-width:640px){.show-sm{display:inline}}
   .chips{display:flex;flex-wrap:wrap;gap:6px}
-  .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:99px;padding:4px 6px 4px 12px;font-size:13.5px}
-  .mbar{display:flex;gap:3px;align-items:flex-end;height:70px}
-  .mbar div{width:12px;border-radius:3px 3px 0 0}
+  .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid rgba(212,175,55,.35);background:rgba(212,175,55,.06);border-radius:99px;padding:4px 6px 4px 12px;font-size:13.5px}
 </style>
 </head>
 <body>
 
+<div class="backdrop"></div>
 <header>
-  <div class="row"><div class="label">Total savings 💰</div><span class="spacer"></span>
-    <button id="installBtn" hidden style="border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.15);color:#fff;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer">📲 Install app</button></div>
-  <div class="total num" id="grandTotal">₱0.00</div>
+  <div class="row" style="flex-wrap:nowrap;align-items:flex-start">
+    <div style="flex:1;min-width:0">
+      <div class="label">Total savings 💰</div>
+      <div class="total num gold-text" id="grandTotal">₱0.00</div>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+      <img src="icons/logo.png" alt="" class="brand">
+      <button id="installBtn" hidden>📲 Install</button>
+    </div>
+  </div>
   <div class="sub" id="headerSub"></div>
 </header>
 
@@ -120,7 +160,7 @@
       <button class="btn sm" id="addPotBtn">＋ New pot</button>
     </div>
     <div class="pots" id="potList"></div>
-    <div class="card" style="margin-top:12px">
+    <div class="card glass" style="margin-top:12px">
       <h2>Recent entries</h2>
       <div id="recentList"></div>
     </div>
@@ -128,23 +168,22 @@
 
   <!-- ENTRIES -->
   <section id="tab-entries" hidden>
-    <div class="card">
+    <div class="card glass">
       <div class="filters">
         <div><label>Pot</label><select id="fPot"></select></div>
         <div><label>Type</label><select id="fType"><option value="">All</option><option value="in">Incoming</option><option value="out">Outgoing</option></select></div>
         <div><label>Category</label><select id="fCat"></select></div>
         <div><label>Month</label><select id="fMonth"></select></div>
-        <div class="full" style="grid-column:1/-1"><label>Search reason</label><input id="fSearch" placeholder="e.g. salary, rent…"></div>
       </div>
       <div class="row small muted" style="margin-top:10px">
         <span id="filterSummary"></span><span class="spacer"></span>
         <button class="btn sm" id="exportFilteredBtn">⬇️ Export these (CSV)</button>
       </div>
     </div>
-    <div class="card" style="padding:6px 10px">
+    <div class="card glass" style="padding:6px 10px">
       <table>
         <thead><tr>
-          <th class="hide-sm">Date</th><th>Reason</th><th class="hide-sm">Pot</th>
+          <th class="hide-sm">Date</th><th>Entry</th><th class="hide-sm">Pot</th>
           <th class="r">Amount</th><th class="r">Balance</th><th></th>
         </tr></thead>
         <tbody id="entryRows"></tbody>
@@ -156,18 +195,18 @@
 
   <!-- MONTHLY -->
   <section id="tab-monthly" hidden>
-    <div class="card">
+    <div class="card glass">
       <div class="row"><h2 style="margin:0">Monthly summary</h2><span class="spacer"></span>
         <select id="mPot" style="width:auto"></select></div>
     </div>
-    <div class="card" style="padding:6px 10px">
+    <div class="card glass" style="padding:6px 10px">
       <table>
         <thead><tr><th>Month</th><th class="r">In</th><th class="r">Out</th><th class="r">Net</th><th class="r hide-sm">End balance</th></tr></thead>
         <tbody id="monthRows"></tbody>
       </table>
       <div id="monthEmpty" class="empty" hidden>No entries yet.</div>
     </div>
-    <div class="card">
+    <div class="card glass">
       <h2>Where the money went (by category)</h2>
       <div id="catBreakdown"></div>
     </div>
@@ -175,7 +214,7 @@
 
   <!-- SETTINGS -->
   <section id="tab-settings" hidden>
-    <div class="card">
+    <div class="card glass">
       <h2>Categories</h2>
       <div class="chips" id="catChips"></div>
       <div class="row" style="margin-top:10px">
@@ -183,7 +222,7 @@
         <button class="btn sm" id="addCatBtn">Add</button>
       </div>
     </div>
-    <div class="card">
+    <div class="card glass">
       <h2>Export & backup</h2>
       <p class="small muted" style="margin-top:0">Your data is stored only in this browser on this device. Download a backup now and then, and use it to move your data to another phone or computer.</p>
       <div class="row">
@@ -194,7 +233,7 @@
       </div>
       <p class="small muted" id="lastBackup"></p>
     </div>
-    <div class="card">
+    <div class="card glass">
       <h2>Danger zone</h2>
       <button class="btn danger" id="wipeBtn">🗑️ Delete all data</button>
     </div>
@@ -216,7 +255,6 @@
       <div><label>Date</label><input id="eDate" type="date" required></div>
       <div><label>Pot</label><select id="ePot" required></select></div>
       <div><label>Category</label><select id="eCat"></select></div>
-      <div class="full"><label>Reason</label><input id="eReason" placeholder="e.g. December salary, emergency vet bill" required maxlength="140"></div>
     </div>
     <div id="eWarn" class="warnbox" hidden></div>
     <div class="actions">
@@ -316,7 +354,7 @@ function render() {
 
 function renderPots() {
   const el = $('potList');
-  if (!state.pots.length) { el.innerHTML = '<div class="card empty">No pots yet. Tap “＋ New pot” to create one.</div>'; return; }
+  if (!state.pots.length) { el.innerHTML = '<div class="card glass empty">No pots yet. Tap “＋ New pot” to create one.</div>'; return; }
   el.innerHTML = state.pots.map(p => {
     const bal = potBalance(p.id);
     const goal = p.goal || 0;
@@ -332,10 +370,10 @@ function renderPots() {
       goalHtml = `<div class="bar ${pct >= 100 ? 'done' : ''}"><div style="width:${pct}%"></div></div>
         <div class="small muted" style="margin-top:6px">${pct >= 100 ? '🎉 Goal reached!' : `${pct.toFixed(0)}% of ${fmt(fromC(goal))} · ${fmt(fromC(remaining))} to go`}${pace}</div>`;
     }
-    return `<div class="card pot" data-pot="${p.id}">
+    return `<div class="card glass pot" data-pot="${p.id}">
       <div class="row"><span class="name">${esc(p.emoji || '🏦')} ${esc(p.name)}</span><span class="spacer"></span>
       <button class="icon" data-editpot="${p.id}" title="Edit pot">✏️</button></div>
-      <div class="bal num ${bal < 0 ? 'out' : ''}">${fmt(fromC(bal))}</div>${goalHtml}</div>`;
+      <div class="bal num ${bal < 0 ? 'out' : 'gold-text'}">${fmt(fromC(bal))}</div>${goalHtml}</div>`;
   }).join('');
 }
 function monthsUntil(d) {
@@ -348,8 +386,8 @@ function entryRow(e, bal, showBal = true) {
   const p = potById(e.potId);
   return `<tr>
     <td class="num small hide-sm">${dateLabel(e.date)}</td>
-    <td><div class="entry-reason">${esc(e.reason)}</div>
-      <div class="small muted"><span class="show-sm">${dateLabel(e.date)} · ${p ? esc(p.emoji + ' ' + p.name) : 'Deleted pot'}<br></span>${e.category ? `<span class="tag">${esc(e.category)}</span>` : ''}</div></td>
+    <td><div class="entry-reason">${esc(e.category || (e.type === 'in' ? 'Deposit' : 'Withdrawal'))}</div>
+      <div class="small muted"><span class="show-sm">${dateLabel(e.date)} · ${p ? esc(p.emoji + ' ' + p.name) : 'Deleted pot'}</span></div></td>
     <td class="hide-sm small">${p ? esc(p.emoji + ' ' + p.name) : '<span class="muted">Deleted pot</span>'}</td>
     <td class="r num ${e.type}">${e.type === 'in' ? '+' : '−'}${fmt(fromC(e.amount))}</td>
     ${showBal ? `<td class="r num">${fmt(fromC(bal))}</td>` : ''}
@@ -375,10 +413,10 @@ function fillSelects() {
 function setOpts(id, html) { const s = $(id), v = s.value; s.innerHTML = html; if ([...s.options].some(o => o.value === v)) s.value = v; }
 
 function filtered() {
-  const pot = $('fPot').value, type = $('fType').value, cat = $('fCat').value, mon = $('fMonth').value, q = $('fSearch').value.trim().toLowerCase();
+  const pot = $('fPot').value, type = $('fType').value, cat = $('fCat').value, mon = $('fMonth').value;
   return { pot, list: [...state.entries].sort(sortChrono), match: e =>
     (!pot || e.potId === pot) && (!type || e.type === type) && (!cat || e.category === cat) &&
-    (!mon || e.date.startsWith(mon)) && (!q || e.reason.toLowerCase().includes(q)) };
+    (!mon || e.date.startsWith(mon)) };
 }
 
 function renderEntries() {
@@ -396,7 +434,6 @@ function renderEntries() {
   $('filterSummary').textContent = `${rows.length} entr${rows.length === 1 ? 'y' : 'ies'} · +${fmt(fromC(sIn))} / −${fmt(fromC(sOut))}`;
 }
 ['fPot', 'fType', 'fCat', 'fMonth'].forEach(id => $(id).addEventListener('change', renderEntries));
-$('fSearch').addEventListener('input', renderEntries);
 
 function renderMonthly() {
   const pot = $('mPot').value;
@@ -448,7 +485,6 @@ function openEntry(id, presetPot) {
   $('eDate').value = e ? e.date : today();
   $('ePot').value = e ? e.potId : (presetPot || $('fPot').value || state.pots[0].id);
   $('eCat').value = e ? (e.category || '') : '';
-  $('eReason').value = e ? e.reason : '';
   $('eDelete').hidden = !e;
   setType(e ? e.type : 'in');
   $('entryDlg').showModal();
@@ -469,8 +505,7 @@ $('entryForm').addEventListener('submit', ev => {
   ev.preventDefault();
   const amount = toC($('eAmount').value);
   if (!(amount > 0)) { toast('Enter an amount above ₱0'); return; }
-  const data = { type: entryType, amount, date: $('eDate').value, potId: $('ePot').value, category: $('eCat').value, reason: $('eReason').value.trim() };
-  if (!data.reason) { toast('Add a reason'); return; }
+  const data = { type: entryType, amount, date: $('eDate').value, potId: $('ePot').value, category: $('eCat').value };
   if (editingEntry) Object.assign(editingEntry, data);
   else state.entries.push({ id: uid(), created: Date.now(), ...data });
   save(); $('entryDlg').close(); render();
@@ -519,7 +554,7 @@ document.addEventListener('click', ev => {
   else if (t.dataset.editpot) { ev.stopPropagation(); openPot(t.dataset.editpot); }
   else if (t.dataset.delcat !== undefined) { state.categories.splice(+t.dataset.delcat, 1); save(); render(); }
   else if (t.dataset.pot) { // tap a pot card → show its entries
-    $('fPot').value = t.dataset.pot; ['fType', 'fCat', 'fMonth'].forEach(id => $(id).value = ''); $('fSearch').value = '';
+    $('fPot').value = t.dataset.pot; ['fType', 'fCat', 'fMonth'].forEach(id => $(id).value = '');
     document.querySelector('nav button[data-tab="entries"]').click();
   }
 });
@@ -545,11 +580,11 @@ function exportCsv(entries, potFilter) {
   const scope = [...state.entries].filter(e => !potFilter || e.potId === potFilter).sort(sortChrono);
   const runMap = new Map(); let run = 0;
   scope.forEach(e => { run += signed(e); runMap.set(e.id, run); });
-  const head = ['Date', 'Type', 'Amount (PHP)', 'Signed amount', 'Pot', 'Category', 'Reason', potFilter ? 'Pot balance after' : 'Total balance after'];
+  const head = ['Date', 'Type', 'Amount (PHP)', 'Signed amount', 'Pot', 'Category', potFilter ? 'Pot balance after' : 'Total balance after'];
   const lines = [head.join(',')].concat(sorted.map(e => {
     const p = potById(e.potId);
     return [e.date, e.type === 'in' ? 'Incoming' : 'Outgoing', fromC(e.amount).toFixed(2), fromC(signed(e)).toFixed(2),
-      p ? p.name : 'Deleted pot', e.category || '', e.reason, fromC(runMap.get(e.id) ?? 0).toFixed(2)].map(csvCell).join(',');
+      p ? p.name : 'Deleted pot', e.category || '', fromC(runMap.get(e.id) ?? 0).toFixed(2)].map(csvCell).join(',');
   }));
   download(`savings-${today()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
   toast('CSV downloaded ⬇️');

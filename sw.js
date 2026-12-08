@@ -1,9 +1,9 @@
 // Offline support. Pages load from the network when online, so updates show right away,
 // and fall back to the cached copy when there's no signal.
-const CACHE = 'savings-v2';
+const CACHE = 'savings-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
-  './icons/apple-touch-icon.png', './icons/favicon-64.png'];
+  './icons/apple-touch-icon.png', './icons/favicon-64.png', './icons/logo.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
