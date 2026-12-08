@@ -142,6 +142,11 @@
   .badge.late{background:rgba(255,138,128,.15);color:var(--out)}
   .badge.once{background:rgba(212,175,55,.12);color:var(--gold-hi)}
   @media (max-width:640px){ .b-big{font-size:14px} .bsum>div{padding:8px} }
+  .msum{padding:12px 0;border-bottom:1px solid rgba(212,175,55,.18);cursor:pointer}
+  .msum:last-child{border-bottom:0;padding-bottom:2px}
+  .msum table{margin-top:6px}
+  .msum td,.msum th{padding:6px 4px;font-size:14px}
+  .msum .mtotal td{border-top:1px solid rgba(212,175,55,.3);border-bottom:0}
 </style>
 </head>
 <body>
@@ -237,7 +242,12 @@
   <!-- MONTHLY -->
   <section id="tab-monthly" hidden>
     <div class="card glass">
-      <div class="row"><h2 style="margin:0">Monthly summary</h2><span class="spacer"></span>
+      <h2>💵 Income & expenses by month</h2>
+      <div class="small muted" style="margin:-4px 0 10px">Planned = everything on your Budget list. Actual = only what you’ve ticked as received or paid.</div>
+      <div id="mBudget"></div>
+    </div>
+    <div class="card glass">
+      <div class="row"><h2 style="margin:0">🏦 Savings by month</h2><span class="spacer"></span>
         <select id="mPot" style="width:auto"></select></div>
     </div>
     <div class="card glass" style="padding:6px 10px">
@@ -388,9 +398,10 @@ const DEFAULT = () => ({
     { id: uid(), name: 'Emergency Fund', emoji: '🛟', goal: 0, targetDate: '' },
     { id: uid(), name: 'General Savings', emoji: '🏦', goal: 0, targetDate: '' }
   ],
-  categories: ['Salary', 'Side income', 'Gift', 'Interest', 'Bills', 'Emergency', 'Shopping', 'Travel', 'Other'],
+  categories: ['Salary', 'Bonus', 'Side income', 'Gift', 'Interest', 'Bills', 'Emergency', 'Shopping', 'Travel', 'Other'],
   entries: [],
   budget: { items: [], months: {} },
+  addedBonusCat: true,
   lastBackup: null
 });
 
@@ -401,6 +412,10 @@ function load() {
     state = raw ? JSON.parse(raw) : DEFAULT();
   } catch (e) { state = DEFAULT(); }
   state.pots ||= []; state.categories ||= []; state.entries ||= [];
+  if (!state.addedBonusCat) { // one-time: add 'Bonus' for people who started before it existed
+    if (!state.categories.some(c => c.toLowerCase() === 'bonus')) state.categories.splice(Math.max(0, state.categories.indexOf('Salary') + 1), 0, 'Bonus');
+    state.addedBonusCat = true;
+  }
   state.budget ||= { items: [], months: {} }; state.budget.items ||= []; state.budget.months ||= {};
 }
 function save() {
@@ -431,7 +446,7 @@ function render() {
   const mIn = thisMonth.filter(e => e.type === 'in').reduce((s, e) => s + e.amount, 0);
   const mOut = thisMonth.filter(e => e.type === 'out').reduce((s, e) => s + e.amount, 0);
   $('headerSub').textContent = `This month: +${fmt(fromC(mIn))} in · −${fmt(fromC(mOut))} out · ${state.pots.length} pot${state.pots.length === 1 ? '' : 's'}`;
-  renderPots(); renderRecent(); fillSelects(); renderEntries(); renderMonthly(); renderSettings(); renderBudget();
+  renderPots(); renderRecent(); fillSelects(); renderEntries(); renderMonthly(); renderSettings(); renderBudget(); renderBudgetHistory();
 }
 
 function renderPots() {
@@ -666,23 +681,61 @@ function dueStatus(i, ym) {
 const dayFor = (i, ym) => { const [y, m] = ym.split('-').map(Number); return Math.min(i.day, new Date(y, m, 0).getDate()); };
 const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 
-function renderBudget() {
-  if (!$('tab-budget')) return;
-  $('bMonthLabel').textContent = new Date(+bMonth.slice(0, 4), +bMonth.slice(5) - 1, 1).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
-  const items = itemsFor(bMonth), done = state.budget.months[bMonth]?.done || {};
-  const tot = { income: [0, 0], expense: [0, 0], due: [0, 0] }; // [planned, ticked]
-  items.forEach(i => { const a = amountFor(i, bMonth); tot[i.kind][0] += a; if (done[i.id] !== undefined) tot[i.kind][1] += a; });
-  $('bIncome').textContent = fmt(fromC(tot.income[0]));  $('bIncomeSub').textContent = `${fmt(fromC(tot.income[1]))} received`;
-  $('bExpense').textContent = fmt(fromC(tot.expense[0])); $('bExpenseSub').textContent = `${fmt(fromC(tot.expense[1]))} paid`;
-  $('bDue').textContent = fmt(fromC(tot.due[0]));         $('bDueSub').textContent = `${fmt(fromC(tot.due[1]))} paid`;
+function budgetTotals(ym) {
   cleanSources();
-  const srcs = state.budget.months[bMonth]?.src || {};
+  const items = itemsFor(ym), done = state.budget.months[ym]?.done || {};
+  const tot = { income: [0, 0], expense: [0, 0], due: [0, 0] }; // [planned, ticked]
+  items.forEach(i => { const a = amountFor(i, ym); tot[i.kind][0] += a; if (done[i.id] !== undefined) tot[i.kind][1] += a; });
+  const srcs = state.budget.months[ym]?.src || {};
   const fromSav = Object.values(srcs).reduce((s, x) => s + (entryById(x.entryId)?.amount || 0), 0);
   let paidBack = 0;
   for (const m of Object.values(state.budget.months)) for (const x of Object.values(m.src || {}))
-    if (x.backMonth === bMonth) paidBack += entryById(x.backEntryId)?.amount || 0;
+    if (x.backMonth === ym) paidBack += entryById(x.backEntryId)?.amount || 0;
   const remain = tot.income[0] + fromSav - tot.expense[0] - tot.due[0] - paidBack;
   const cash = tot.income[1] + fromSav - tot.expense[1] - tot.due[1] - paidBack;
+  return { items, done, tot, srcs, fromSav, paidBack, remain, cash };
+}
+function budgetMonths() { // months that have budget items, from the first one up to this month (or later if used)
+  const starts = state.budget.items.map(i => i.start); if (!starts.length) return [];
+  let last = curMonth();
+  Object.keys(state.budget.months).forEach(m => { if (m > last) last = m; });
+  const out = []; for (let m = starts.sort()[0]; m <= last; m = shiftMonth(m, 1)) if (itemsFor(m).length) out.push(m);
+  return out.reverse();
+}
+function renderBudgetHistory() {
+  const el = $('mBudget'); if (!el) return;
+  const months = budgetMonths();
+  if (!months.length) { el.innerHTML = '<div class="muted small">No budget items yet. Add income, expenses and dues in the 💵 Budget tab.</div>'; return; }
+  const money = (c, sign) => `${sign && c ? sign : ''}${fmt(fromC(c))}`;
+  el.innerHTML = months.map(ym => {
+    const T = budgetTotals(ym), t = T.tot, isNow = ym === curMonth();
+    const row = (label, plan, act, cls = '', actLabel = '') => `<tr><td>${label}</td><td class="r num ${cls}">${plan}</td><td class="r num ${cls}">${act}${actLabel ? `<div class="small muted">${actLabel}</div>` : ''}</td></tr>`;
+    return `<div class="msum" data-bopen="${ym}">
+      <div class="row"><b style="color:var(--gold-hi)">${new Date(+ym.slice(0, 4), +ym.slice(5) - 1, 1).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })}</b>
+        ${isNow ? '<span class="badge soon">This month</span>' : ''}<span class="spacer"></span><span class="small muted">Open ›</span></div>
+      <table><thead><tr><th></th><th class="r">Planned</th><th class="r">Actual</th></tr></thead><tbody>
+      ${row('💰 Income', money(t.income[0]), money(t.income[1]), 'in', 'received')}
+      ${row('🛒 Expenses', money(t.expense[0]), money(t.expense[1]), 'out', 'paid')}
+      ${row('📌 Dues', money(t.due[0]), money(t.due[1]), 'out', 'paid')}
+      ${T.fromSav ? row('🏦 From savings', money(T.fromSav, '+'), money(T.fromSav, '+'), 'in') : ''}
+      ${T.paidBack ? row('💚 Paid back', money(T.paidBack, '−'), money(T.paidBack, '−'), 'out') : ''}
+      <tr class="mtotal"><td><b>Remaining</b></td><td class="r num ${T.remain < 0 ? 'out' : 'gold-text'}"><b>${fmt(fromC(T.remain))}</b></td>
+        <td class="r num ${T.cash < 0 ? 'out' : ''}"><b>${fmt(fromC(T.cash))}</b><div class="small muted">cash left</div></td></tr>
+      </tbody></table></div>`;
+  }).join('');
+}
+$('mBudget').addEventListener('click', ev => {
+  const m = ev.target.closest('[data-bopen]'); if (!m) return;
+  bMonth = m.dataset.bopen; document.querySelector('nav button[data-tab="budget"]').click(); window.scrollTo(0, 0);
+});
+
+function renderBudget() {
+  if (!$('tab-budget')) return;
+  $('bMonthLabel').textContent = new Date(+bMonth.slice(0, 4), +bMonth.slice(5) - 1, 1).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
+  const T = budgetTotals(bMonth), { items, done, tot, srcs, fromSav, paidBack, remain, cash } = T;
+  $('bIncome').textContent = fmt(fromC(tot.income[0]));  $('bIncomeSub').textContent = `${fmt(fromC(tot.income[1]))} received`;
+  $('bExpense').textContent = fmt(fromC(tot.expense[0])); $('bExpenseSub').textContent = `${fmt(fromC(tot.expense[1]))} paid`;
+  $('bDue').textContent = fmt(fromC(tot.due[0]));         $('bDueSub').textContent = `${fmt(fromC(tot.due[1]))} paid`;
   const sl = $('bSavLine'); sl.hidden = !(fromSav || paidBack);
   sl.innerHTML = [fromSav ? `🏦 From savings: <b class="num in">+${fmt(fromC(fromSav))}</b>` : '', paidBack ? `💚 Paid back to savings: <b class="num out">−${fmt(fromC(paidBack))}</b>` : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
   const owed = owedList(), owedTot = owed.reduce((s, o) => s + o.amount, 0);
