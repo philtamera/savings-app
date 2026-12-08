@@ -255,6 +255,7 @@
       <div><label>Date</label><input id="eDate" type="date" required></div>
       <div><label>Pot</label><select id="ePot" required></select></div>
       <div><label>Category</label><select id="eCat"></select></div>
+      <div class="full" id="eReasonWrap" hidden><label>Reason for withdrawal</label><input id="eReason" placeholder="e.g. vet bill, tuition, car repair" maxlength="140"></div>
     </div>
     <div id="eWarn" class="warnbox" hidden></div>
     <div class="actions">
@@ -386,8 +387,8 @@ function entryRow(e, bal, showBal = true) {
   const p = potById(e.potId);
   return `<tr>
     <td class="num small hide-sm">${dateLabel(e.date)}</td>
-    <td><div class="entry-reason">${esc(e.category || (e.type === 'in' ? 'Deposit' : 'Withdrawal'))}</div>
-      <div class="small muted"><span class="show-sm">${dateLabel(e.date)} · ${p ? esc(p.emoji + ' ' + p.name) : 'Deleted pot'}</span></div></td>
+    <td><div class="entry-reason">${esc(e.type === 'out' && e.reason ? e.reason : (e.category || (e.type === 'in' ? 'Deposit' : 'Withdrawal')))}</div>
+      <div class="small muted"><span class="show-sm">${dateLabel(e.date)} · ${p ? esc(p.emoji + ' ' + p.name) : 'Deleted pot'}</span>${e.type === 'out' && e.reason && e.category ? `<br><span class="tag">${esc(e.category)}</span>` : ''}</div></td>
     <td class="hide-sm small">${p ? esc(p.emoji + ' ' + p.name) : '<span class="muted">Deleted pot</span>'}</td>
     <td class="r num ${e.type}">${e.type === 'in' ? '+' : '−'}${fmt(fromC(e.amount))}</td>
     ${showBal ? `<td class="r num">${fmt(fromC(bal))}</td>` : ''}
@@ -470,7 +471,7 @@ function renderSettings() {
 
 /* ---------- Entry dialog ---------- */
 let editingEntry = null, entryType = 'in';
-function setType(t) { entryType = t; document.querySelectorAll('#entryDlg .seg button').forEach(b => b.classList.toggle('on', b.dataset.type === t)); checkWarn(); }
+function setType(t) { entryType = t; document.querySelectorAll('#entryDlg .seg button').forEach(b => b.classList.toggle('on', b.dataset.type === t)); $('eReasonWrap').hidden = t !== 'out'; checkWarn(); }
 document.querySelectorAll('#entryDlg .seg button').forEach(b => b.addEventListener('click', () => setType(b.dataset.type)));
 
 function openEntry(id, presetPot) {
@@ -485,6 +486,7 @@ function openEntry(id, presetPot) {
   $('eDate').value = e ? e.date : today();
   $('ePot').value = e ? e.potId : (presetPot || $('fPot').value || state.pots[0].id);
   $('eCat').value = e ? (e.category || '') : '';
+  $('eReason').value = e?.reason || '';
   $('eDelete').hidden = !e;
   setType(e ? e.type : 'in');
   $('entryDlg').showModal();
@@ -505,7 +507,8 @@ $('entryForm').addEventListener('submit', ev => {
   ev.preventDefault();
   const amount = toC($('eAmount').value);
   if (!(amount > 0)) { toast('Enter an amount above ₱0'); return; }
-  const data = { type: entryType, amount, date: $('eDate').value, potId: $('ePot').value, category: $('eCat').value };
+  const data = { type: entryType, amount, date: $('eDate').value, potId: $('ePot').value, category: $('eCat').value, reason: entryType === 'out' ? $('eReason').value.trim() : '' };
+  if (data.type === 'out' && !data.reason) { toast('Add a reason for the withdrawal'); $('eReason').focus(); return; }
   if (editingEntry) Object.assign(editingEntry, data);
   else state.entries.push({ id: uid(), created: Date.now(), ...data });
   save(); $('entryDlg').close(); render();
@@ -580,11 +583,11 @@ function exportCsv(entries, potFilter) {
   const scope = [...state.entries].filter(e => !potFilter || e.potId === potFilter).sort(sortChrono);
   const runMap = new Map(); let run = 0;
   scope.forEach(e => { run += signed(e); runMap.set(e.id, run); });
-  const head = ['Date', 'Type', 'Amount (PHP)', 'Signed amount', 'Pot', 'Category', potFilter ? 'Pot balance after' : 'Total balance after'];
+  const head = ['Date', 'Type', 'Amount (PHP)', 'Signed amount', 'Pot', 'Category', 'Withdrawal reason', potFilter ? 'Pot balance after' : 'Total balance after'];
   const lines = [head.join(',')].concat(sorted.map(e => {
     const p = potById(e.potId);
     return [e.date, e.type === 'in' ? 'Incoming' : 'Outgoing', fromC(e.amount).toFixed(2), fromC(signed(e)).toFixed(2),
-      p ? p.name : 'Deleted pot', e.category || '', fromC(runMap.get(e.id) ?? 0).toFixed(2)].map(csvCell).join(',');
+      p ? p.name : 'Deleted pot', e.category || '', e.type === 'out' ? (e.reason || '') : '', fromC(runMap.get(e.id) ?? 0).toFixed(2)].map(csvCell).join(',');
   }));
   download(`savings-${today()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
   toast('CSV downloaded ⬇️');
