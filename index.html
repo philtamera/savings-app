@@ -961,6 +961,23 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 // Ask the browser to keep this app's data even when the phone is low on storage.
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
+/* ---------- Android back button: close boxes, go to Pots, double-press to exit ---------- */
+let exitArmed = false;
+const pushGuard = () => { try { history.pushState({ guard: true }, ''); } catch (e) {} };
+try { history.replaceState({ root: true }, ''); } catch (e) {}
+pushGuard();
+window.addEventListener('popstate', () => {
+  const open = document.querySelector('dialog[open]');
+  if (open) { open.close(); pushGuard(); return; }
+  const active = document.querySelector('nav button.active');
+  if (active && active.dataset.tab !== 'overview') {
+    document.querySelector('nav button[data-tab="overview"]').click(); window.scrollTo(0, 0); pushGuard(); return;
+  }
+  if (exitArmed) { history.back(); return; }
+  exitArmed = true; toast('Press back again to exit'); pushGuard();
+  setTimeout(() => { exitArmed = false; }, 2000);
+});
+
 load(); render();
 })();
 </script>
