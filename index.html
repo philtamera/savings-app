@@ -373,7 +373,7 @@ function renderPots() {
     }
     return `<div class="card glass pot" data-pot="${p.id}">
       <div class="row"><span class="name">${esc(p.emoji || '🏦')} ${esc(p.name)}</span><span class="spacer"></span>
-      <button class="icon" data-editpot="${p.id}" title="Edit pot">✏️</button></div>
+      <button class="icon" data-editpot="${p.id}" title="Edit pot">✏️</button><button class="icon" data-delpot="${p.id}" title="Delete pot">🗑️</button></div>
       <div class="bal num ${bal < 0 ? 'out' : 'gold-text'}">${fmt(fromC(bal))}</div>${goalHtml}</div>`;
   }).join('');
 }
@@ -538,23 +538,32 @@ $('potForm').addEventListener('submit', ev => {
   if (editingPot) Object.assign(editingPot, data); else state.pots.push({ id: uid(), ...data });
   save(); $('potDlg').close(); render(); toast('Pot saved ✅');
 });
-$('pDelete').addEventListener('click', () => {
-  const p = editingPot; if (!p) return;
+function deletePot(p) {
+  if (!p) return false;
   const n = state.entries.filter(e => e.potId === p.id).length;
-  if (!confirm(n ? `Delete “${p.name}” and its ${n} entr${n === 1 ? 'y' : 'ies'}? This cannot be undone.` : `Delete “${p.name}”?`)) return;
+  const bal = potBalance(p.id);
+  const msg = n
+    ? `Delete “${p.name}”?\n\nIts ${n} entr${n === 1 ? 'y' : 'ies'} (balance ${fmt(fromC(bal))}) will be deleted too, and your total savings will go down by that amount.\n\nThis cannot be undone.`
+    : `Delete “${p.name}”?`;
+  if (!confirm(msg)) return false;
   state.pots = state.pots.filter(x => x !== p);
   state.entries = state.entries.filter(e => e.potId !== p.id);
-  save(); $('potDlg').close(); render(); toast('Pot deleted');
-});
+  if ($('fPot').value === p.id) $('fPot').value = '';
+  if ($('mPot').value === p.id) $('mPot').value = '';
+  save(); render(); toast('Pot deleted 🗑️');
+  return true;
+}
+$('pDelete').addEventListener('click', () => { if (deletePot(editingPot)) $('potDlg').close(); });
 
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
 /* ---------- Delegated clicks ---------- */
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('[data-edit],[data-editpot],[data-delcat],[data-pot]');
+  const t = ev.target.closest('[data-edit],[data-editpot],[data-delpot],[data-delcat],[data-pot]');
   if (!t) return;
   if (t.dataset.edit) openEntry(t.dataset.edit);
   else if (t.dataset.editpot) { ev.stopPropagation(); openPot(t.dataset.editpot); }
+  else if (t.dataset.delpot) { ev.stopPropagation(); deletePot(potById(t.dataset.delpot)); }
   else if (t.dataset.delcat !== undefined) { state.categories.splice(+t.dataset.delcat, 1); save(); render(); }
   else if (t.dataset.pot) { // tap a pot card → show its entries
     $('fPot').value = t.dataset.pot; ['fType', 'fCat', 'fMonth'].forEach(id => $(id).value = '');
