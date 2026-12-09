@@ -167,8 +167,8 @@
 </header>
 
 <nav>
-  <button data-tab="overview" class="active">🏦 Pots</button>
-  <button data-tab="budget">💵 Budget</button>
+  <button data-tab="budget" class="active">💵 Budget</button>
+  <button data-tab="overview">🏦 Pots</button>
   <button data-tab="entries">📒 Entries</button>
   <button data-tab="monthly">📅 Monthly</button>
   <button data-tab="settings">⚙️ Settings</button>
@@ -176,7 +176,7 @@
 
 <main>
   <!-- OVERVIEW -->
-  <section id="tab-overview">
+  <section id="tab-overview" hidden>
     <div class="row" style="margin-bottom:10px">
       <h2 style="margin:0">Your savings pots</h2><span class="spacer"></span>
       <button class="btn sm" id="addPotBtn">＋ New pot</button>
@@ -190,7 +190,7 @@
 
   <!-- ENTRIES -->
   <!-- BUDGET -->
-  <section id="tab-budget" hidden>
+  <section id="tab-budget">
     <div class="card glass">
       <div class="row" style="flex-wrap:nowrap">
         <button class="btn sm" id="bPrev" aria-label="Previous month">‹</button>
@@ -291,7 +291,7 @@
   </section>
 </main>
 
-<button class="fab" id="fab" title="Add entry">＋</button>
+<button class="fab" id="fab" title="Add entry" hidden>＋</button>
 
 <!-- ENTRY DIALOG -->
 <dialog id="entryDlg">
@@ -1023,8 +1023,8 @@ window.addEventListener('popstate', () => {
   const open = document.querySelector('dialog[open]');
   if (open) { open.close(); pushGuard(); return; }
   const active = document.querySelector('nav button.active');
-  if (active && active.dataset.tab !== 'overview') {
-    document.querySelector('nav button[data-tab="overview"]').click(); window.scrollTo(0, 0); pushGuard(); return;
+  if (active && active.dataset.tab !== 'budget') {
+    document.querySelector('nav button[data-tab="budget"]').click(); window.scrollTo(0, 0); pushGuard(); return;
   }
   if (exitArmed) { history.back(); return; }
   exitArmed = true; toast('Press back again to exit'); pushGuard();
