@@ -147,6 +147,17 @@
   .msum table{margin-top:6px}
   .msum td,.msum th{padding:6px 4px;font-size:14px}
   .msum .mtotal td{border-top:1px solid rgba(212,175,55,.3);border-bottom:0}
+  .mcal{background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:14px;padding:10px}
+  .mcal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;color:var(--gold-hi);font-size:14px}
+  .linkbtn{border:0;background:none;color:var(--gold);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:4px}
+  .mcal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+  .mcal-grid i{font-style:normal;font-size:11px;color:var(--muted);font-weight:700;padding:2px 0}
+  .mcal-grid button{position:relative;aspect-ratio:1;max-height:38px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+  .mcal-grid button:hover{background:rgba(212,175,55,.12)}
+  .mcal-grid button.today{box-shadow:inset 0 0 0 1px rgba(212,175,55,.6)}
+  .mcal-grid button.pay::after{content:"";position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--gold)}
+  .mcal-grid button.sel{background:var(--gold-grad);color:#1a1405;font-weight:800}
+  .mcal-grid button.sel::after{background:#1a1405}
 </style>
 </head>
 <body>
@@ -326,7 +337,7 @@
       <div class="full"><label>Type</label><select id="bKind"><option value="income">💰 Income</option><option value="expense">🛒 Expense</option><option value="due">📌 Due (bill)</option></select></div>
       <div class="full"><label>Name</label><input id="bName" required maxlength="50" placeholder="e.g. Salary, Groceries, Rent"></div>
       <div><label>Amount (₱)</label><input id="bAmount" type="number" inputmode="decimal" step="0.01" min="0" required></div>
-      <div id="bDayWrap"><label id="bDayLabel">Due day of month</label><select id="bDay"></select></div>
+      <div id="bDayWrap" class="full"><label id="bDayLabel">Due date</label><input type="hidden" id="bDay"><div id="bCal" class="mcal"></div><div class="small muted" id="bCalNote" style="margin-top:6px"></div></div>
       <div class="full" id="bRepeatWrap"><label>Repeats</label><select id="bRepeat"><option value="monthly">Every month</option><option value="once">This month only</option></select></div>
       <div class="full" id="bOnlyWrap" hidden><label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="bOnly" style="width:auto"> Change the amount for this month only</label></div>
     </div>
@@ -772,14 +783,30 @@ let bEditing = null;
 function syncBForm() {
   const k = $('bKind').value;
   $('bDayWrap').hidden = false;
-  $('bDayLabel').textContent = k === 'income' ? 'Pay day of month' : 'Due day of month';
-  const keep = $('bDay').value, PAY = [10, 15, 25, 30], all = Array.from({ length: 31 }, (_, n) => n + 1);
-  const opt = d => `<option value="${d}">${ord(d)}</option>`;
-  $('bDay').innerHTML = '<option value="">— no set day —</option>' + (k === 'income'
-    ? `<optgroup label="Your pay days">${PAY.map(opt).join('')}</optgroup><optgroup label="Other days">${all.filter(d => !PAY.includes(d)).map(opt).join('')}</optgroup>`
-    : all.map(opt).join(''));
-  $('bDay').value = keep;
+  $('bDayLabel').textContent = k === 'income' ? 'Pay day (repeats on this date)' : 'Due date (repeats on this date)';
+  renderCal();
 }
+function renderCal() {
+  const k = $('bKind').value, sel = parseInt($('bDay').value) || 0, PAY = k === 'income' ? [10, 15, 25, 30] : [];
+  const [y, m] = bMonth.split('-').map(Number), first = new Date(y, m - 1, 1).getDay(), last = new Date(y, m, 0).getDate();
+  const shown = sel ? Math.min(sel, last) : 0, isNow = bMonth === curMonth(), td = new Date().getDate();
+  let cells = '';
+  for (let b = 0; b < first; b++) cells += '<span></span>';
+  for (let d = 1; d <= last; d++) {
+    const cls = [d === shown ? 'sel' : '', PAY.includes(d) ? 'pay' : '', isNow && d === td ? 'today' : ''].filter(Boolean).join(' ');
+    cells += `<button type="button" class="${cls}" data-cday="${d}">${d}</button>`;
+  }
+  $('bCal').innerHTML = `<div class="mcal-head"><b>${new Date(y, m - 1, 1).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })}</b>
+      <button type="button" class="linkbtn" data-cday="0">${sel ? 'Clear date' : 'No set date'}</button></div>
+    <div class="mcal-grid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(w => `<i>${w}</i>`).join('')}${cells}</div>`;
+  $('bCalNote').textContent = !sel ? 'Tap a date. Leave it empty if this has no fixed date.'
+    : sel > last ? `Set to the ${ord(sel)}. This month has ${last} days, so it falls on the ${ord(last)}.`
+    : `Every month on the ${ord(sel)}${sel >= 29 ? ' (or the last day in shorter months)' : ''}.`;
+}
+$('bCal').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-cday]'); if (!b) return;
+  const d = +b.dataset.cday; $('bDay').value = d || ''; renderCal();
+});
 $('bKind').addEventListener('change', syncBForm);
 function openBItem(id, kind) {
   bEditing = id ? state.budget.items.find(i => i.id === id) : null;
@@ -788,7 +815,7 @@ function openBItem(id, kind) {
   $('bKind').value = i ? i.kind : kind; $('bKind').disabled = !!i;
   $('bName').value = i?.name || '';
   $('bAmount').value = i ? fromC(amountFor(i, bMonth)).toFixed(2) : '';
-  $('bDay').innerHTML = `<option value="${i?.day || ''}"></option>`; $('bDay').value = i?.day || '';
+  $('bDay').value = i?.day || '';
   $('bRepeat').value = i && i.start === i.end ? 'once' : 'monthly';
   $('bRepeatWrap').hidden = !!i;
   const recurring = i && i.start !== i.end;
