@@ -323,7 +323,7 @@
   <form method="dialog" id="bForm">
     <h3 id="bTitle">New item</h3>
     <div class="grid">
-      <div class="full"><label>Type</label><select id="bKind"><option value="income">💰 Income</option><option value="expense">🛒 Expense</option><option value="due">📌 Due (bill with a due date)</option></select></div>
+      <div class="full"><label>Type</label><select id="bKind"><option value="income">💰 Income</option><option value="expense">🛒 Expense</option><option value="due">📌 Due (bill)</option></select></div>
       <div class="full"><label>Name</label><input id="bName" required maxlength="50" placeholder="e.g. Salary, Groceries, Rent"></div>
       <div><label>Amount (₱)</label><input id="bAmount" type="number" inputmode="decimal" step="0.01" min="0" required></div>
       <div id="bDayWrap"><label id="bDayLabel">Due day of month</label><select id="bDay"></select></div>
@@ -749,15 +749,15 @@ function renderBudget() {
   $('bCash').textContent = fmt(fromC(cash)); $('bCash').className = 'num ' + (cash < 0 ? 'out' : '');
   $('bLists').innerHTML = Object.keys(KINDS).map(k => {
     let list = items.filter(i => i.kind === k);
-    if (k !== 'expense') list.sort((a, b) => (a.day || 99) - (b.day || 99));
+    list.sort((a, b) => (a.day || 99) - (b.day || 99));
     const rows = list.map(i => {
       const isDone = done[i.id] !== undefined;
-      const sub = [k !== 'expense' && i.day ? `${k === 'income' ? 'Pay day' : 'Due on'} the ${ord(dayFor(i, bMonth))}` : '', i.start === i.end ? '<span class="badge once">This month only</span>' : '',
+      const sub = [i.day ? `${k === 'income' ? 'Pay day' : 'Due on'} the ${ord(dayFor(i, bMonth))}` : '', i.start === i.end ? '<span class="badge once">This month only</span>' : '',
         state.budget.months[bMonth]?.amt[i.id] !== undefined ? '<span class="badge once">Changed this month</span>' : '',
         (s => s ? `<span class="badge ${s.backEntryId ? 'paid' : 'late'}">🏦 ${esc(potById(s.potId)?.name || 'Savings')} · ${s.backEntryId ? 'paid back ✓' : 'owed back'}</span>` : '')(srcs[i.id])].filter(Boolean).join(' ');
       return `<div class="bitem ${isDone ? 'done' : ''}">
         <button class="tick ${isDone ? 'on' : ''}" data-btick="${i.id}" title="Mark as ${KINDS[k].verb}">${isDone ? '✓' : ''}</button>
-        <div style="flex:1;min-width:0"><div class="bname">${esc(i.name)} ${k !== 'expense' ? dueStatus(i, bMonth) : ''}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>
+        <div style="flex:1;min-width:0"><div class="bname">${esc(i.name)} ${dueStatus(i, bMonth)}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>
         <div class="bamt num ${k === 'income' ? 'in' : ''}" style="font-weight:700">${fmt(fromC(amountFor(i, bMonth)))}</div>
         <button class="icon" data-bedit="${i.id}" title="Edit">✏️</button></div>`;
     }).join('');
@@ -771,7 +771,7 @@ function renderBudget() {
 let bEditing = null;
 function syncBForm() {
   const k = $('bKind').value;
-  $('bDayWrap').hidden = k === 'expense';
+  $('bDayWrap').hidden = false;
   $('bDayLabel').textContent = k === 'income' ? 'Pay day of month' : 'Due day of month';
   const keep = $('bDay').value, PAY = [10, 15, 25, 30], all = Array.from({ length: 31 }, (_, n) => n + 1);
   const opt = d => `<option value="${d}">${ord(d)}</option>`;
@@ -800,7 +800,7 @@ $('bForm').addEventListener('submit', ev => {
   ev.preventDefault();
   const name = $('bName').value.trim(), amount = toC($('bAmount').value || 0), kind = $('bKind').value;
   if (!name) return; if (!(amount >= 0)) { toast('Enter an amount'); return; }
-  const day = kind !== 'expense' ? Math.min(31, Math.max(0, parseInt($('bDay').value) || 0)) || null : null;
+  const day = Math.min(31, Math.max(0, parseInt($('bDay').value) || 0)) || null;
   if (bEditing) {
     const i = bEditing, m = bm(bMonth);
     i.name = name; i.day = day;
