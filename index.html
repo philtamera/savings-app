@@ -158,6 +158,8 @@
   .mcal-grid button.pay::after{content:"";position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--gold)}
   .mcal-grid button.sel{background:var(--gold-grad);color:#1a1405;font-weight:800}
   .mcal-grid button.sel::after{background:#1a1405}
+  .alertcard{border-radius:18px}
+  .alertcard::before{background:linear-gradient(135deg,#f3c969,#ff8a80 60%,#d4af37)}
 </style>
 </head>
 <body>
@@ -202,6 +204,7 @@
   <!-- ENTRIES -->
   <!-- BUDGET -->
   <section id="tab-budget">
+    <div id="bAlerts"></div>
     <div class="card glass">
       <div class="row" style="flex-wrap:nowrap">
         <button class="btn sm" id="bPrev" aria-label="Previous month">‹</button>
@@ -294,6 +297,16 @@
         <input type="file" id="restoreFile" accept=".json,application/json" hidden>
       </div>
       <p class="small muted" id="lastBackup"></p>
+    </div>
+    <div class="card glass">
+      <h2>🔔 Bill reminders</h2>
+      <p class="small muted" style="margin-top:0">Get a phone notification a day before and on the day an expense or due is due (only for items with a date that aren’t ticked yet).</p>
+      <div class="row">
+        <button class="btn primary" id="notifyOnBtn">Turn on notifications</button>
+        <button class="btn" id="notifyTestBtn" hidden>Send test</button>
+        <button class="btn" id="notifyOffBtn" hidden>Turn off</button>
+      </div>
+      <p class="small" id="notifyStatus" style="margin-bottom:0"></p>
     </div>
     <div class="card glass">
       <h2>Danger zone</h2>
@@ -430,6 +443,7 @@ function load() {
   state.budget ||= { items: [], months: {} }; state.budget.items ||= []; state.budget.months ||= {};
 }
 function save() {
+  try { writeReminders(); } catch (e) {}
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch (e) { toast('⚠️ Could not save. Storage may be full or blocked.'); }
 }
@@ -457,7 +471,7 @@ function render() {
   const mIn = thisMonth.filter(e => e.type === 'in').reduce((s, e) => s + e.amount, 0);
   const mOut = thisMonth.filter(e => e.type === 'out').reduce((s, e) => s + e.amount, 0);
   $('headerSub').textContent = `This month: +${fmt(fromC(mIn))} in · −${fmt(fromC(mOut))} out · ${state.pots.length} pot${state.pots.length === 1 ? '' : 's'}`;
-  renderPots(); renderRecent(); fillSelects(); renderEntries(); renderMonthly(); renderSettings(); renderBudget(); renderBudgetHistory();
+  renderPots(); renderRecent(); fillSelects(); renderEntries(); renderMonthly(); renderSettings(); renderBudget(); renderBudgetHistory(); renderAlerts();
 }
 
 function renderPots() {
@@ -1041,6 +1055,77 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 // Ask the browser to keep this app's data even when the phone is low on storage.
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
+/* ---------- Bill reminders ---------- */
+const RCACHE = 'savings-reminders';
+const ymdLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function upcomingBills() { // unpaid expenses/dues with a date, this month and next
+  const out = [];
+  for (const ym of [curMonth(), shiftMonth(curMonth(), 1)]) {
+    const done = state.budget.months[ym]?.done || {};
+    itemsFor(ym).filter(i => i.kind !== 'income' && i.day && done[i.id] === undefined).forEach(i =>
+      out.push({ key: `${ym}|${i.id}`, id: i.id, ym, name: i.name, amount: amountFor(i, ym), amountText: fmt(fromC(amountFor(i, ym))),
+        date: `${ym}-${String(dayFor(i, ym)).padStart(2, '0')}` }));
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+function writeReminders() {
+  if (!('caches' in window) || !state.budget) return;
+  const body = JSON.stringify({ off: !state.notify, updated: Date.now(), items: upcomingBills().map(({ key, name, amountText, date }) => ({ key, name, amountText, date })) });
+  caches.open(RCACHE).then(c => c.put('./__reminders.json', new Response(body, { headers: { 'Content-Type': 'application/json' } }))).catch(() => {});
+}
+function renderAlerts() {
+  const el = $('bAlerts'); if (!el) return;
+  const now = new Date(), today = ymdLocal(now), tomorrow = ymdLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const bills = upcomingBills().filter(b => b.date <= tomorrow);
+  if (!bills.length) { el.innerHTML = ''; return; }
+  const line = b => {
+    const tag = b.date === today ? '<span class="badge soon">Due today</span>' : b.date === tomorrow ? '<span class="badge soon">Due tomorrow</span>'
+      : `<span class="badge late">Overdue ${Math.round((new Date(today) - new Date(b.date)) / 864e5)}d</span>`;
+    return `<div class="row" style="padding:5px 0;flex-wrap:nowrap"><span style="flex:1;min-width:0">${tag} <b>${esc(b.name)}</b></span><b class="num">${b.amountText}</b></div>`;
+  };
+  el.innerHTML = `<div class="card glass alertcard"><div class="row" style="margin-bottom:4px"><h2 style="margin:0">🔔 Heads up</h2><span class="spacer"></span><span class="small muted">Tick them below once paid</span></div>${bills.map(line).join('')}</div>`;
+}
+async function swReg() { return 'serviceWorker' in navigator ? navigator.serviceWorker.ready : null; }
+async function renderNotifyStatus() {
+  const st = $('notifyStatus'); if (!st) return;
+  const supported = 'Notification' in window && 'serviceWorker' in navigator;
+  const on = supported && state.notify && Notification.permission === 'granted';
+  $('notifyOnBtn').hidden = on; $('notifyTestBtn').hidden = !on; $('notifyOffBtn').hidden = !on;
+  if (!supported) { st.innerHTML = '⚠️ This browser can’t show notifications. You’ll still see the 🔔 Heads up banner on the Budget tab.'; return; }
+  if (Notification.permission === 'denied') { st.innerHTML = '🚫 Notifications are blocked for this app. To allow them: long-press the app icon → App info → Notifications → turn on. Then tap the button again.'; return; }
+  if (!on) { st.innerHTML = '<span class="muted">Off. You’ll still see the 🔔 Heads up banner on the Budget tab when something is due.</span>'; return; }
+  const reg = await swReg();
+  let bg = false;
+  try { bg = !!(reg && reg.periodicSync && (await reg.periodicSync.getTags()).includes('dues-check')); } catch (e) {}
+  st.innerHTML = bg
+    ? '✅ On. Your phone will check for bills in the background, usually once or twice a day (Chrome decides exactly when), so a reminder can arrive late. Always check the Budget tab too.'
+    : '🟡 On, but this phone or browser isn’t allowing background checks right now, so reminders may not arrive while the app is closed. This usually works only when the app is installed and you open it regularly. The 🔔 Heads up banner always works.';
+}
+async function registerBg() {
+  const reg = await swReg(); if (!reg || !reg.periodicSync) return false;
+  try {
+    const perm = await navigator.permissions.query({ name: 'periodic-background-sync' }).catch(() => null);
+    if (perm && perm.state === 'denied') return false;
+    await reg.periodicSync.register('dues-check', { minInterval: 6 * 60 * 60 * 1000 });
+    return true;
+  } catch (e) { return false; }
+}
+$('notifyOnBtn').addEventListener('click', async () => {
+  if (!('Notification' in window)) return renderNotifyStatus();
+  const p = await Notification.requestPermission();
+  if (p !== 'granted') { state.notify = false; save(); return renderNotifyStatus(); }
+  state.notify = true; save(); await registerBg(); renderNotifyStatus(); toast('🔔 Reminders on');
+});
+$('notifyOffBtn').addEventListener('click', async () => {
+  state.notify = false; save();
+  try { const reg = await swReg(); await reg?.periodicSync?.unregister('dues-check'); } catch (e) {}
+  renderNotifyStatus(); toast('Reminders off');
+});
+$('notifyTestBtn').addEventListener('click', async () => {
+  const reg = await swReg(); if (!reg?.active) { toast('Open the app online once, then try again'); return; }
+  reg.active.postMessage('test-notify'); toast('Test sent. Check your notifications');
+});
+
 /* ---------- Android back button: close boxes, go to Pots, double-press to exit ---------- */
 let exitArmed = false;
 const pushGuard = () => { try { history.pushState({ guard: true }, ''); } catch (e) {} };
@@ -1058,7 +1143,8 @@ window.addEventListener('popstate', () => {
   setTimeout(() => { exitArmed = false; }, 2000);
 });
 
-load(); render();
+load(); render(); writeReminders(); renderNotifyStatus();
+if (state.notify) registerBg();
 })();
 </script>
 </body>
