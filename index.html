@@ -160,6 +160,8 @@
   .mcal-grid button.sel::after{background:#1a1405}
   .alertcard{border-radius:18px}
   .alertcard::before{background:linear-gradient(135deg,#f3c969,#ff8a80 60%,#d4af37)}
+  .tick.part{border-color:var(--gold);color:var(--gold);font-size:15px}
+  .topay{margin-top:12px;padding:10px 12px;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid rgba(255,138,128,.25)}
 </style>
 </head>
 <body>
@@ -216,12 +218,18 @@
         <div><div class="small muted">🛒 Expenses</div><div class="num out b-big" id="bExpense"></div><div class="small muted" id="bExpenseSub"></div></div>
         <div><div class="small muted">📌 Dues</div><div class="num out b-big" id="bDue"></div><div class="small muted" id="bDueSub"></div></div>
       </div>
+      <div class="topay">
+        <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><div class="small muted">⏳ Still to pay (expenses + dues)</div>
+          <div class="num out" style="font-size:22px;font-weight:800" id="bToPay"></div></div></div>
+        <div class="bar" style="margin-top:6px"><div id="bToPayBar"></div></div>
+        <div class="small muted" id="bToPaySub" style="margin-top:5px"></div>
+      </div>
       <div class="small" id="bSavLine" style="margin-top:10px" hidden></div>
       <div class="bremain">
         <div><div class="small muted">Remaining after everything</div><div class="num gold-text" style="font-size:28px;font-weight:800" id="bRemain"></div></div>
         <div style="text-align:right"><div class="small muted">Cash left right now</div><div class="num" style="font-size:18px;font-weight:700" id="bCash"></div></div>
       </div>
-      <div class="small muted" style="margin-top:8px">Remaining = income + from savings − expenses − dues − paid back. “Cash left right now” only counts what you’ve ticked as received or paid.</div>
+      <div class="small muted" style="margin-top:8px">Remaining = income + from savings − expenses − dues − paid back. “Cash left right now” only counts income you’ve received and payments you’ve made.</div>
     </div>
     <div id="bOwed"></div>
     <div id="bLists"></div>
@@ -363,18 +371,26 @@
   </form>
 </dialog>
 
-<!-- MARK PAID DIALOG -->
+<!-- PAYMENTS DIALOG -->
 <dialog id="payDlg">
   <form method="dialog" id="payForm">
-    <h3 id="payTitle">Mark as paid</h3>
-    <div class="small muted" id="payInfo" style="margin-bottom:12px"></div>
-    <label>Paid from</label>
-    <select id="payFrom"></select>
-    <div id="payNote" class="warnbox" hidden></div>
+    <h3 id="payTitle">Payments</h3>
+    <div class="small muted" id="payInfo"></div>
+    <div class="bar" id="payBarWrap" style="margin:10px 0 12px"><div id="payBar"></div></div>
+    <div id="payList"></div>
+    <div id="payAddWrap" style="margin-top:10px">
+      <div class="grid">
+        <div><label>Amount paid (₱)</label><input id="payAmt" type="number" inputmode="decimal" step="0.01" min="0.01"></div>
+        <div><label>Date</label><input id="payDate" type="date"></div>
+        <div class="full"><label>Paid from</label><select id="payFrom"></select></div>
+      </div>
+      <div id="payNote" class="warnbox" hidden></div>
+    </div>
     <div class="actions">
+      <span class="small in" id="payDone" hidden style="align-self:center;font-weight:700">Fully paid ✓</span>
       <span class="spacer"></span>
-      <button type="button" class="btn" data-close>Cancel</button>
-      <button type="submit" class="btn primary">Mark as paid</button>
+      <button type="button" class="btn" data-close>Close</button>
+      <button type="submit" class="btn primary" id="paySubmit">Save payment</button>
     </div>
   </form>
 </dialog>
@@ -441,6 +457,21 @@ function load() {
     state.addedBonusCat = true;
   }
   state.budget ||= { items: [], months: {} }; state.budget.items ||= []; state.budget.months ||= {};
+  let migrated = false;
+  for (const [ym, m] of Object.entries(state.budget.months)) { // one-time: old "paid" ticks become one full payment each
+    m.done ||= {}; m.amt ||= {}; m.pays ||= {};
+    for (const [id, v] of Object.entries(m.done)) {
+      const i = state.budget.items.find(x => x.id === id);
+      if (!i || i.kind === 'income') continue;
+      const s = m.src?.[id], amount = typeof v === 'number' ? v : (m.amt[id] ?? i.amount);
+      const d = i.day ? Math.min(i.day, new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate()) : 1;
+      const pay = { pid: uid(), amount, date: `${ym}-${String(d).padStart(2, '0')}` };
+      if (s?.entryId) Object.assign(pay, { potId: s.potId, entryId: s.entryId }, s.backEntryId ? { backEntryId: s.backEntryId, backMonth: s.backMonth } : {});
+      (m.pays[id] ||= []).push(pay); delete m.done[id]; migrated = true;
+    }
+    if (m.src) { delete m.src; migrated = true; }
+  }
+  if (migrated) try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
 }
 function save() {
   try { writeReminders(); } catch (e) {}
@@ -677,31 +708,39 @@ function deletePot(p) {
 $('pDelete').addEventListener('click', () => { if (deletePot(editingPot)) $('potDlg').close(); });
 
 /* ---------- Budget (monthly income / expenses / dues) ---------- */
+// months[ym] = { done: {incomeId: amount}, amt: {itemId: amount for this month}, pays: {itemId: [payment]} }
+// payment = { pid, amount, date, potId?, entryId?, backEntryId?, backMonth? }  (potId/entryId = borrowed from savings)
 const KINDS = { income: { label: '💰 Income', verb: 'received' }, expense: { label: '🛒 Expenses', verb: 'paid' }, due: { label: '📌 Dues', verb: 'paid' } };
 const curMonth = () => today().slice(0, 7);
 let bMonth = curMonth();
 const shiftMonth = (ym, d) => { const [y, m] = ym.split('-').map(Number); const t = new Date(y, m - 1 + d, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; };
-const bm = ym => (state.budget.months[ym] ||= { done: {}, amt: {} });
+const bm = ym => { const m = (state.budget.months[ym] ||= {}); m.done ||= {}; m.amt ||= {}; m.pays ||= {}; return m; };
 const itemsFor = ym => state.budget.items.filter(i => i.start <= ym && (!i.end || ym <= i.end));
 function amountFor(i, ym) {
   const m = state.budget.months[ym];
-  if (m?.done[i.id] !== undefined && m.done[i.id] !== true) return m.done[i.id]; // amount frozen when ticked
-  return m?.amt[i.id] ?? i.amount;
+  if (i.kind === 'income' && m?.done?.[i.id] !== undefined && m.done[i.id] !== true) return m.done[i.id]; // income: frozen when ticked
+  return m?.amt?.[i.id] ?? i.amount;
+}
+const paysOf = (ym, id) => state.budget.months[ym]?.pays?.[id] || [];
+const paidOf = (ym, id) => paysOf(ym, id).reduce((s, p) => s + p.amount, 0);
+const leftOf = (i, ym) => Math.max(0, amountFor(i, ym) - paidOf(ym, i.id));
+function isPaid(i, ym) {
+  if (i.kind === 'income') return state.budget.months[ym]?.done?.[i.id] !== undefined;
+  return paysOf(ym, i.id).length > 0 && paidOf(ym, i.id) >= amountFor(i, ym);
 }
 function dueStatus(i, ym) {
   const inc = i.kind === 'income';
-  if (state.budget.months[ym]?.done[i.id] !== undefined) return `<span class="badge paid">${inc ? 'Received' : 'Paid'} ✓</span>`;
-  if (!i.day) return '';
+  if (isPaid(i, ym)) return `<span class="badge paid">${inc ? 'Received' : 'Paid'} ✓</span>`;
+  const part = !inc && paidOf(ym, i.id) > 0 ? '<span class="badge soon">Partly paid</span>' : '';
+  if (!i.day) return part;
   const now = curMonth();
-  if (ym < now) return `<span class="badge late">${inc ? 'Not received' : 'Unpaid'}</span>`;
-  if (ym > now) return '';
-  const [y, m] = ym.split('-').map(Number);
-  const last = new Date(y, m, 0).getDate(), day = Math.min(i.day, last);
-  const diff = day - new Date().getDate();
-  if (diff < 0) return inc ? `<span class="badge late">Late ${-diff}d</span>` : `<span class="badge late">Overdue ${-diff}d</span>`;
-  if (diff === 0) return `<span class="badge soon">${inc ? 'Expected today' : 'Due today'}</span>`;
-  if (diff <= 5) return `<span class="badge soon">${inc ? 'In' : 'Due in'} ${diff}d</span>`;
-  return '';
+  if (ym < now) return part || `<span class="badge late">${inc ? 'Not received' : 'Unpaid'}</span>`;
+  if (ym > now) return part;
+  const diff = dayFor(i, ym) - new Date().getDate();
+  if (diff < 0) return part + (inc ? `<span class="badge late">Late ${-diff}d</span>` : `<span class="badge late">Overdue ${-diff}d</span>`);
+  if (diff === 0) return part + `<span class="badge soon">${inc ? 'Expected today' : 'Due today'}</span>`;
+  if (diff <= 5) return part + `<span class="badge soon">${inc ? 'In' : 'Due in'} ${diff}d</span>`;
+  return part;
 }
 const dayFor = (i, ym) => { const [y, m] = ym.split('-').map(Number); return Math.min(i.day, new Date(y, m, 0).getDate()); };
 const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
@@ -709,16 +748,20 @@ const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 's
 function budgetTotals(ym) {
   cleanSources();
   const items = itemsFor(ym), done = state.budget.months[ym]?.done || {};
-  const tot = { income: [0, 0], expense: [0, 0], due: [0, 0] }; // [planned, ticked]
-  items.forEach(i => { const a = amountFor(i, ym); tot[i.kind][0] += a; if (done[i.id] !== undefined) tot[i.kind][1] += a; });
-  const srcs = state.budget.months[ym]?.src || {};
-  const fromSav = Object.values(srcs).reduce((s, x) => s + (entryById(x.entryId)?.amount || 0), 0);
-  let paidBack = 0;
-  for (const m of Object.values(state.budget.months)) for (const x of Object.values(m.src || {}))
-    if (x.backMonth === ym) paidBack += entryById(x.backEntryId)?.amount || 0;
+  const tot = { income: [0, 0], expense: [0, 0], due: [0, 0] }; // [planned, received/paid]
+  const left = { expense: 0, due: 0 };
+  items.forEach(i => {
+    const a = amountFor(i, ym); tot[i.kind][0] += a;
+    if (i.kind === 'income') { if (done[i.id] !== undefined) tot.income[1] += a; }
+    else { tot[i.kind][1] += paidOf(ym, i.id); left[i.kind] += leftOf(i, ym); }
+  });
+  let fromSav = 0, paidBack = 0;
+  for (const list of Object.values(state.budget.months[ym]?.pays || {})) for (const p of list) if (p.entryId) fromSav += p.amount;
+  for (const m of Object.values(state.budget.months)) for (const list of Object.values(m.pays || {})) for (const p of list)
+    if (p.backMonth === ym) paidBack += entryById(p.backEntryId)?.amount || 0;
   const remain = tot.income[0] + fromSav - tot.expense[0] - tot.due[0] - paidBack;
   const cash = tot.income[1] + fromSav - tot.expense[1] - tot.due[1] - paidBack;
-  return { items, done, tot, srcs, fromSav, paidBack, remain, cash };
+  return { items, done, tot, left, toPay: left.expense + left.due, fromSav, paidBack, remain, cash };
 }
 function budgetMonths() { // months that have budget items, from the first one up to this month (or later if used)
   const starts = state.budget.items.map(i => i.start); if (!starts.length) return [];
@@ -742,6 +785,7 @@ function renderBudgetHistory() {
       ${row('💰 Income', money(t.income[0]), money(t.income[1]), 'in', 'received')}
       ${row('🛒 Expenses', money(t.expense[0]), money(t.expense[1]), 'out', 'paid')}
       ${row('📌 Dues', money(t.due[0]), money(t.due[1]), 'out', 'paid')}
+      ${T.toPay ? row('⏳ Still to pay', '', money(T.toPay), 'out') : ''}
       ${T.fromSav ? row('🏦 From savings', money(T.fromSav, '+'), money(T.fromSav, '+'), 'in') : ''}
       ${T.paidBack ? row('💚 Paid back', money(T.paidBack, '−'), money(T.paidBack, '−'), 'out') : ''}
       <tr class="mtotal"><td><b>Remaining</b></td><td class="r num ${T.remain < 0 ? 'out' : 'gold-text'}"><b>${fmt(fromC(T.remain))}</b></td>
@@ -757,37 +801,45 @@ $('mBudget').addEventListener('click', ev => {
 function renderBudget() {
   if (!$('tab-budget')) return;
   $('bMonthLabel').textContent = new Date(+bMonth.slice(0, 4), +bMonth.slice(5) - 1, 1).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
-  const T = budgetTotals(bMonth), { items, done, tot, srcs, fromSav, paidBack, remain, cash } = T;
+  const T = budgetTotals(bMonth), { items, tot, left, toPay, fromSav, paidBack, remain, cash } = T;
   $('bIncome').textContent = fmt(fromC(tot.income[0]));  $('bIncomeSub').textContent = `${fmt(fromC(tot.income[1]))} received`;
-  $('bExpense').textContent = fmt(fromC(tot.expense[0])); $('bExpenseSub').textContent = `${fmt(fromC(tot.expense[1]))} paid`;
-  $('bDue').textContent = fmt(fromC(tot.due[0]));         $('bDueSub').textContent = `${fmt(fromC(tot.due[1]))} paid`;
+  $('bExpense').textContent = fmt(fromC(tot.expense[0])); $('bExpenseSub').innerHTML = `${fmt(fromC(tot.expense[1]))} paid<br><b class="out">${fmt(fromC(left.expense))} left</b>`;
+  $('bDue').textContent = fmt(fromC(tot.due[0]));         $('bDueSub').innerHTML = `${fmt(fromC(tot.due[1]))} paid<br><b class="out">${fmt(fromC(left.due))} left</b>`;
+  const planned = tot.expense[0] + tot.due[0];
+  $('bToPay').textContent = fmt(fromC(toPay)); $('bToPay').className = 'num ' + (toPay ? 'out' : 'in');
+  $('bToPaySub').textContent = planned ? (toPay ? `of ${fmt(fromC(planned))} in expenses + dues · ${fmt(fromC(planned - toPay))} paid` : 'All expenses and dues paid 🎉') : 'No expenses or dues yet';
+  $('bToPayBar').style.width = planned ? `${Math.min(100, (planned - toPay) / planned * 100)}%` : '0%';
   const sl = $('bSavLine'); sl.hidden = !(fromSav || paidBack);
   sl.innerHTML = [fromSav ? `🏦 From savings: <b class="num in">+${fmt(fromC(fromSav))}</b>` : '', paidBack ? `💚 Paid back to savings: <b class="num out">−${fmt(fromC(paidBack))}</b>` : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
-  const owed = owedList(), owedTot = owed.reduce((s, o) => s + o.amount, 0);
+  const owed = owedList(), owedTot = owed.reduce((s, o) => s + o.p.amount, 0);
   $('bOwed').innerHTML = owed.length ? `<div class="card glass"><div class="row"><h2 style="margin:0">🏦 Owed back to savings</h2><span class="spacer"></span>
     <b class="num out">${fmt(fromC(owedTot))}</b></div>
-    ${owed.map(o => { const p = potById(o.s.potId); return `<div class="bitem"><div style="flex:1;min-width:0"><div class="bname">${esc(o.i.name)}</div>
-      <div class="small muted">${shortMonth(o.ym)} · from ${p ? esc(p.emoji + ' ' + p.name) : 'savings'}</div></div>
-      <div class="num" style="font-weight:700">${fmt(fromC(o.amount))}</div>
-      <button class="btn sm primary" data-payback="${o.ym}|${o.i.id}">Pay back</button></div>`; }).join('')}</div>` : '';
+    ${owed.map(o => { const pot = potById(o.p.potId); return `<div class="bitem"><div style="flex:1;min-width:0"><div class="bname">${esc(o.i.name)}</div>
+      <div class="small muted">${shortMonth(o.ym)} · from ${pot ? esc(pot.emoji + ' ' + pot.name) : 'savings'}</div></div>
+      <div class="num" style="font-weight:700">${fmt(fromC(o.p.amount))}</div>
+      <button class="btn sm primary" data-payback="${o.ym}|${o.i.id}|${o.p.pid}">Pay back</button></div>`; }).join('')}</div>` : '';
   $('bRemain').textContent = fmt(fromC(remain)); $('bRemain').className = 'num ' + (remain < 0 ? 'out' : 'gold-text');
   $('bCash').textContent = fmt(fromC(cash)); $('bCash').className = 'num ' + (cash < 0 ? 'out' : '');
   $('bLists').innerHTML = Object.keys(KINDS).map(k => {
     let list = items.filter(i => i.kind === k);
     list.sort((a, b) => (a.day || 99) - (b.day || 99));
     const rows = list.map(i => {
-      const isDone = done[i.id] !== undefined;
+      const paid = isPaid(i, bMonth), pays = k === 'income' ? [] : paysOf(bMonth, i.id), paidAmt = paidOf(bMonth, i.id), amt = amountFor(i, bMonth);
+      const partial = !paid && paidAmt > 0;
+      const savTags = pays.filter(p => p.entryId).map(p => `<span class="badge ${p.backEntryId ? 'paid' : 'late'}">🏦 ${esc(potById(p.potId)?.name || 'Savings')} ${fmt(fromC(p.amount))} · ${p.backEntryId ? 'paid back ✓' : 'owed back'}</span>`);
       const sub = [i.day ? `${k === 'income' ? 'Pay day' : 'Due on'} the ${ord(dayFor(i, bMonth))}` : '', i.start === i.end ? '<span class="badge once">This month only</span>' : '',
-        state.budget.months[bMonth]?.amt[i.id] !== undefined ? '<span class="badge once">Changed this month</span>' : '',
-        (s => s ? `<span class="badge ${s.backEntryId ? 'paid' : 'late'}">🏦 ${esc(potById(s.potId)?.name || 'Savings')} · ${s.backEntryId ? 'paid back ✓' : 'owed back'}</span>` : '')(srcs[i.id])].filter(Boolean).join(' ');
-      return `<div class="bitem ${isDone ? 'done' : ''}">
-        <button class="tick ${isDone ? 'on' : ''}" data-btick="${i.id}" title="Mark as ${KINDS[k].verb}">${isDone ? '✓' : ''}</button>
-        <div style="flex:1;min-width:0"><div class="bname">${esc(i.name)} ${dueStatus(i, bMonth)}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>
-        <div class="bamt num ${k === 'income' ? 'in' : ''}" style="font-weight:700">${fmt(fromC(amountFor(i, bMonth)))}</div>
+        state.budget.months[bMonth]?.amt?.[i.id] !== undefined ? '<span class="badge once">Changed this month</span>' : '', ...savTags].filter(Boolean).join(' ');
+      const progress = k !== 'income' && paidAmt > 0 ? `<div class="small" style="margin-top:3px"><span class="in">${fmt(fromC(paidAmt))} paid</span>${paid ? '' : ` · <b class="out">${fmt(fromC(amt - paidAmt))} left</b>`}${pays.length > 1 ? ` <span class="muted">(${pays.length} payments)</span>` : ''}</div>
+        ${partial ? `<div class="bar" style="margin-top:5px;height:6px"><div style="width:${Math.min(100, paidAmt / amt * 100)}%"></div></div>` : ''}` : '';
+      return `<div class="bitem ${paid ? 'done' : ''}">
+        <button class="tick ${paid ? 'on' : partial ? 'part' : ''}" data-btick="${i.id}" title="${k === 'income' ? 'Mark as received' : 'Payments'}">${paid ? '✓' : partial ? '◐' : ''}</button>
+        <div style="flex:1;min-width:0"><div class="bname">${esc(i.name)} ${dueStatus(i, bMonth)}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}${progress}</div>
+        <div class="bamt num ${k === 'income' ? 'in' : ''}" style="font-weight:700">${fmt(fromC(amt))}</div>
         <button class="icon" data-bedit="${i.id}" title="Edit">✏️</button></div>`;
     }).join('');
+    const headRight = k === 'income' ? fmt(fromC(tot[k][0])) : `${fmt(fromC(tot[k][0]))}${left[k] ? ` · <span class="out">${fmt(fromC(left[k]))} left</span>` : tot[k][0] ? ' · <span class="in">all paid</span>' : ''}`;
     return `<div class="card glass"><div class="row"><h2 style="margin:0">${KINDS[k].label}</h2><span class="spacer"></span>
-      <span class="small muted num">${fmt(fromC(tot[k][0]))}</span>
+      <span class="small muted num">${headRight}</span>
       <button class="btn sm" data-badd="${k}">＋ Add</button></div>
       ${rows || `<div class="muted small" style="padding:12px 0 2px">Nothing yet. Tap ＋ Add.</div>`}</div>`;
   }).join('');
@@ -833,7 +885,7 @@ function openBItem(id, kind) {
   $('bRepeat').value = i && i.start === i.end ? 'once' : 'monthly';
   $('bRepeatWrap').hidden = !!i;
   const recurring = i && i.start !== i.end;
-  $('bOnlyWrap').hidden = !recurring; $('bOnly').checked = !!(recurring && state.budget.months[bMonth]?.amt[i.id] !== undefined);
+  $('bOnlyWrap').hidden = !recurring; $('bOnly').checked = !!(recurring && state.budget.months[bMonth]?.amt?.[i.id] !== undefined);
   $('bDelete').hidden = !i;
   syncBForm(); $('bDlg').showModal(); if (!i) $('bName').focus();
 }
@@ -848,7 +900,7 @@ $('bForm').addEventListener('submit', ev => {
     if (i.start === i.end) { i.amount = amount; }
     else if ($('bOnly').checked) { m.amt[i.id] = amount; }
     else { delete m.amt[i.id]; i.amount = amount; }
-    if (m.done[i.id] !== undefined) { m.done[i.id] = m.amt[i.id] ?? i.amount; syncSourceAmount(bMonth, i.id, m.done[i.id]); }
+    if (i.kind === 'income' && m.done[i.id] !== undefined) m.done[i.id] = m.amt[i.id] ?? i.amount;
   } else {
     const once = $('bRepeat').value === 'once';
     state.budget.items.push({ id: uid(), kind, name, amount, day, start: bMonth, end: once ? bMonth : null });
@@ -861,10 +913,12 @@ $('bDelete').addEventListener('click', () => {
   if (recurring && i.start < bMonth) {
     if (!confirm(`Stop “${i.name}” from ${$('bMonthLabel').textContent} onwards?\n\nEarlier months keep it, so your history stays the same.`)) return;
     i.end = shiftMonth(bMonth, -1);
+    Object.entries(state.budget.months).forEach(([ym, m]) => { if (ym >= bMonth) { removeAllPays(ym, i.id); delete m.done?.[i.id]; delete m.amt?.[i.id]; } });
   } else {
-    if (!confirm(`Remove “${i.name}”?`)) return;
+    const hasSav = Object.values(state.budget.months).some(m => (m.pays?.[i.id] || []).some(p => p.entryId));
+    if (!confirm(`Remove “${i.name}”?${hasSav ? '\n\nMoney it borrowed from savings goes back into the pot.' : ''}`)) return;
     state.budget.items = state.budget.items.filter(x => x !== i);
-    Object.entries(state.budget.months).forEach(([ym, m]) => { unlinkSource(ym, i.id); delete m.done[i.id]; delete m.amt[i.id]; });
+    Object.entries(state.budget.months).forEach(([ym, m]) => { removeAllPays(ym, i.id); delete m.done?.[i.id]; delete m.amt?.[i.id]; });
   }
   save(); $('bDlg').close(); render(); toast('Removed');
 });
@@ -875,44 +929,34 @@ $('bLists').addEventListener('click', ev => {
   if (t.dataset.badd) return openBItem(null, t.dataset.badd);
   if (t.dataset.bedit) return openBItem(t.dataset.bedit);
   const i = state.budget.items.find(x => x.id === t.dataset.btick), m = bm(bMonth);
-  if (m.done[i.id] !== undefined) {
-    const s = srcOf(bMonth, i.id);
-    if (s && !confirm(s.backEntryId
-      ? `Untick “${i.name}”? Its savings withdrawal and pay-back will both be removed.`
-      : `Untick “${i.name}”? The ${fmt(fromC(entryById(s.entryId)?.amount || 0))} taken from savings goes back into the pot.`)) return;
-    unlinkSource(bMonth, i.id); delete m.done[i.id];
-  } else if (i.kind === 'income') m.done[i.id] = amountFor(i, bMonth);
-  else return openPay(i);
+  if (i.kind !== 'income') return openPay(i);
+  if (m.done[i.id] !== undefined) delete m.done[i.id]; else m.done[i.id] = amountFor(i, bMonth);
   save(); render();
 });
 
-/* ---------- Bills paid from savings (owed back) ---------- */
-// months[m].src[itemId] = { potId, entryId, backEntryId, backMonth }
-const srcOf = (ym, id) => state.budget.months[ym]?.src?.[id];
+/* ---------- Payments (partial or full, from cash or borrowed from savings) ---------- */
 const entryById = id => state.entries.find(e => e.id === id);
-function cleanSources() { // drop links whose withdrawal no longer exists (deleted entry or pot)
-  for (const m of Object.values(state.budget.months)) for (const [id, s] of Object.entries(m.src || {})) {
-    if (!entryById(s.entryId)) delete m.src[id];
-    else if (s.backEntryId && !entryById(s.backEntryId)) { delete s.backEntryId; delete s.backMonth; }
+function cleanSources() { // a deleted savings withdrawal (or pot) turns that payment into a plain cash payment
+  for (const m of Object.values(state.budget.months)) for (const list of Object.values(m.pays || {})) for (const p of list) {
+    if (p.entryId && !entryById(p.entryId)) { delete p.entryId; delete p.potId; delete p.backEntryId; delete p.backMonth; }
+    else if (p.backEntryId && !entryById(p.backEntryId)) { delete p.backEntryId; delete p.backMonth; }
   }
 }
-function unlinkSource(ym, id) { // remove withdrawal + any payback entry
-  const s = srcOf(ym, id); if (!s) return;
-  state.entries = state.entries.filter(e => e.id !== s.entryId && e.id !== s.backEntryId);
-  delete state.budget.months[ym].src[id];
+function dropPayEntries(p) { state.entries = state.entries.filter(e => e.id !== p.entryId && e.id !== p.backEntryId); }
+function removePayment(ym, id, pid) {
+  const m = state.budget.months[ym], list = m?.pays?.[id]; if (!list) return;
+  const p = list.find(x => x.pid === pid); if (!p) return;
+  dropPayEntries(p);
+  m.pays[id] = list.filter(x => x !== p); if (!m.pays[id].length) delete m.pays[id];
 }
-function syncSourceAmount(ym, id, amount) {
-  const s = srcOf(ym, id); if (!s) return;
-  [s.entryId, s.backEntryId].forEach(eid => { const e = eid && entryById(eid); if (e) e.amount = amount; });
-}
+function removeAllPays(ym, id) { const m = state.budget.months[ym]; (m?.pays?.[id] || []).forEach(dropPayEntries); if (m?.pays) delete m.pays[id]; }
 function owedList() {
   const out = [];
-  for (const [ym, m] of Object.entries(state.budget.months)) for (const [id, s] of Object.entries(m.src || {})) {
-    if (s.backEntryId) continue;
-    const i = state.budget.items.find(x => x.id === id), e = entryById(s.entryId);
-    if (i && e) out.push({ ym, i, s, amount: e.amount });
+  for (const [ym, m] of Object.entries(state.budget.months)) for (const [id, list] of Object.entries(m.pays || {})) for (const p of list) {
+    if (!p.entryId || p.backEntryId) continue;
+    const i = state.budget.items.find(x => x.id === id); if (i && entryById(p.entryId)) out.push({ ym, i, p });
   }
-  return out.sort((a, b) => a.ym.localeCompare(b.ym));
+  return out.sort((a, b) => a.ym.localeCompare(b.ym) || a.p.date.localeCompare(b.p.date));
 }
 const shortMonth = ym => monthLabel(ym);
 const entryDateIn = (ym, i) => {
@@ -924,44 +968,76 @@ const entryDateIn = (ym, i) => {
 let payItem = null;
 function openPay(i) {
   payItem = i;
-  const a = amountFor(i, bMonth);
-  $('payTitle').textContent = `Mark “${i.name}” as paid`;
-  $('payInfo').textContent = `${fmt(fromC(a))} · ${$('bMonthLabel').textContent}`;
+  renderPayDlg();
+  $('payAmt').value = leftOf(i, bMonth) ? fromC(leftOf(i, bMonth)).toFixed(2) : '';
+  $('payDate').value = entryDateIn(bMonth, i);
   $('payFrom').innerHTML = '<option value="">💵 Cash / this month’s income</option>' +
     (state.pots.length ? '<optgroup label="Borrow from savings (pay back later)">' + state.pots.map(p =>
       `<option value="${p.id}">${esc(p.emoji + ' ' + p.name)} (${fmt(fromC(potBalance(p.id)))})</option>`).join('') + '</optgroup>' : '');
-  payCheck(); $('payDlg').showModal();
+  payCheck();
+  if (!$('payDlg').open) $('payDlg').showModal();
+}
+function renderPayDlg() {
+  const i = payItem, amt = amountFor(i, bMonth), paid = paidOf(bMonth, i.id), left = Math.max(0, amt - paid), pays = paysOf(bMonth, i.id);
+  $('payTitle').textContent = `${i.kind === 'due' ? '📌' : '🛒'} ${i.name}`;
+  $('payInfo').innerHTML = `${$('bMonthLabel').textContent} · Total <b class="num">${fmt(fromC(amt))}</b> · Paid <b class="num in">${fmt(fromC(paid))}</b> · Left <b class="num ${left ? 'out' : 'in'}">${fmt(fromC(left))}</b>`;
+  $('payBar').style.width = amt ? `${Math.min(100, paid / amt * 100)}%` : '0%';
+  $('payBarWrap').classList.toggle('done', !left && pays.length > 0);
+  $('payList').innerHTML = pays.length ? pays.map(p => {
+    const pot = p.potId ? potById(p.potId) : null;
+    return `<div class="bitem"><div style="flex:1;min-width:0"><b class="num">${fmt(fromC(p.amount))}</b>
+      <div class="small muted">${dateLabel(p.date)} · ${p.entryId ? `🏦 ${esc(pot ? pot.emoji + ' ' + pot.name : 'Savings')} · ${p.backEntryId ? 'paid back ✓' : 'owed back'}` : '💵 Cash'}</div></div>
+      <button type="button" class="icon" data-delpay="${p.pid}" title="Remove payment">✕</button></div>`;
+  }).join('') : '<div class="small muted" style="padding:4px 0 8px">No payments yet.</div>';
+  $('payAddWrap').hidden = !left && pays.length > 0;
+  $('paySubmit').hidden = $('payAddWrap').hidden;
+  $('payDone').hidden = !$('payAddWrap').hidden;
 }
 function payCheck() {
-  const pid = $('payFrom').value, n = $('payNote');
-  if (!pid) { n.hidden = true; return; }
-  const a = amountFor(payItem, bMonth), bal = potBalance(pid);
-  n.hidden = false;
-  n.textContent = a > bal ? `⚠️ This pot only has ${fmt(fromC(bal))}. It will go negative. You can still save it.`
-    : `🏦 ${fmt(fromC(a))} will be taken from this pot and listed under “Owed back to savings” until you pay it back.`;
+  const pid = $('payFrom').value, n = $('payNote'), a = toC($('payAmt').value || 0), left = leftOf(payItem, bMonth);
+  const notes = [];
+  if (a > left && left > 0) notes.push(`⚠️ That’s more than the ${fmt(fromC(left))} left. You can still save it.`);
+  if (pid) {
+    const bal = potBalance(pid);
+    notes.push(a > bal ? `⚠️ This pot only has ${fmt(fromC(bal))}. It will go negative.`
+      : `🏦 ${fmt(fromC(a))} will be taken from this pot and listed under “Owed back to savings” until you pay it back.`);
+  }
+  n.hidden = !notes.length; n.textContent = notes.join(' ');
 }
-$('payFrom').addEventListener('change', payCheck);
+['payFrom', 'payAmt'].forEach(id => $(id).addEventListener('input', payCheck));
 $('payForm').addEventListener('submit', ev => {
   ev.preventDefault();
-  const i = payItem, m = bm(bMonth), a = amountFor(i, bMonth), pid = $('payFrom').value;
-  m.done[i.id] = a;
+  if ($('payAddWrap').hidden) { $('payDlg').close(); return; }
+  const i = payItem, m = bm(bMonth), a = toC($('payAmt').value || 0), pid = $('payFrom').value, date = $('payDate').value || entryDateIn(bMonth, i);
+  if (!(a > 0)) { toast('Enter how much you paid'); return; }
+  const pay = { pid: uid(), amount: a, date };
   if (pid) {
-    const e = { id: uid(), created: Date.now(), type: 'out', amount: a, date: entryDateIn(bMonth, i), potId: pid,
+    const e = { id: uid(), created: Date.now(), type: 'out', amount: a, date, potId: pid,
       category: state.categories.includes('Bills') ? 'Bills' : '', reason: `Paid ${i.name} (${shortMonth(bMonth)}) · owed back` };
-    state.entries.push(e);
-    (m.src ||= {})[i.id] = { potId: pid, entryId: e.id };
+    state.entries.push(e); pay.potId = pid; pay.entryId = e.id;
   }
+  (m.pays[i.id] ||= []).push(pay);
   save(); $('payDlg').close(); render();
-  toast(pid ? 'Paid from savings 🏦 Remember to pay it back' : 'Marked as paid ✅');
+  const left = leftOf(i, bMonth);
+  toast(left ? `Payment saved · ${fmt(fromC(left))} left` : (pid ? 'Paid in full 🏦 Remember to pay savings back' : 'Paid in full ✅'));
 });
-function payBack(ym, id) {
-  const s = srcOf(ym, id), i = state.budget.items.find(x => x.id === id), w = entryById(s?.entryId);
-  if (!s || !i || !w) return;
-  const p = potById(s.potId);
-  if (!confirm(`Pay back ${fmt(fromC(w.amount))} to ${p ? p.emoji + ' ' + p.name : 'savings'} for “${i.name}” (${shortMonth(ym)})?`)) return;
-  const e = { id: uid(), created: Date.now(), type: 'in', amount: w.amount, date: today(), potId: s.potId,
+$('payList').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-delpay]'); if (!b) return;
+  const p = paysOf(bMonth, payItem.id).find(x => x.pid === b.dataset.delpay); if (!p) return;
+  if (!confirm(p.entryId
+    ? (p.backEntryId ? `Remove this ${fmt(fromC(p.amount))} payment? Its savings withdrawal and pay-back will both be removed.` : `Remove this ${fmt(fromC(p.amount))} payment? The money goes back into the pot.`)
+    : `Remove this ${fmt(fromC(p.amount))} payment?`)) return;
+  removePayment(bMonth, payItem.id, p.pid);
+  save(); render(); openPay(payItem); toast('Payment removed');
+});
+function payBack(ym, id, pid) {
+  const p = paysOf(ym, id).find(x => x.pid === pid), i = state.budget.items.find(x => x.id === id), w = entryById(p?.entryId);
+  if (!p || !i || !w) return;
+  const pot = potById(p.potId);
+  if (!confirm(`Pay back ${fmt(fromC(w.amount))} to ${pot ? pot.emoji + ' ' + pot.name : 'savings'} for “${i.name}” (${shortMonth(ym)})?`)) return;
+  const e = { id: uid(), created: Date.now(), type: 'in', amount: w.amount, date: today(), potId: p.potId,
     category: '', reason: `Paid back: ${i.name} (${shortMonth(ym)})` };
-  state.entries.push(e); s.backEntryId = e.id; s.backMonth = curMonth();
+  state.entries.push(e); p.backEntryId = e.id; p.backMonth = curMonth();
   w.reason = w.reason.replace(' · owed back', ' · paid back ✓');
   save(); render(); toast('Paid back to savings 💚');
 }
@@ -970,7 +1046,7 @@ document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click
 
 /* ---------- Delegated clicks ---------- */
 document.addEventListener('click', ev => {
-  const pb = ev.target.closest('[data-payback]'); if (pb) { const [ym, id] = pb.dataset.payback.split('|'); return payBack(ym, id); }
+  const pb = ev.target.closest('[data-payback]'); if (pb) { const [ym, id, pid] = pb.dataset.payback.split('|'); return payBack(ym, id, pid); }
   const t = ev.target.closest('[data-edit],[data-editpot],[data-delpot],[data-delcat],[data-pot]');
   if (!t) return;
   if (t.dataset.edit) openEntry(t.dataset.edit);
@@ -1058,13 +1134,14 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 /* ---------- Bill reminders ---------- */
 const RCACHE = 'savings-reminders';
 const ymdLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-function upcomingBills() { // unpaid expenses/dues with a date, this month and next
+function upcomingBills() { // expenses/dues with a date that aren't fully paid, this month and next
   const out = [];
   for (const ym of [curMonth(), shiftMonth(curMonth(), 1)]) {
-    const done = state.budget.months[ym]?.done || {};
-    itemsFor(ym).filter(i => i.kind !== 'income' && i.day && done[i.id] === undefined).forEach(i =>
-      out.push({ key: `${ym}|${i.id}`, id: i.id, ym, name: i.name, amount: amountFor(i, ym), amountText: fmt(fromC(amountFor(i, ym))),
-        date: `${ym}-${String(dayFor(i, ym)).padStart(2, '0')}` }));
+    itemsFor(ym).filter(i => i.kind !== 'income' && i.day && !isPaid(i, ym)).forEach(i => {
+      const left = leftOf(i, ym), part = paidOf(ym, i.id) > 0;
+      out.push({ key: `${ym}|${i.id}`, id: i.id, ym, name: i.name, amount: left, amountText: fmt(fromC(left)) + (part ? ' left' : ''),
+        date: `${ym}-${String(dayFor(i, ym)).padStart(2, '0')}` });
+    });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
