@@ -387,6 +387,7 @@
       <div id="payNote" class="warnbox" hidden></div>
     </div>
     <div class="actions">
+      <button type="button" class="btn danger" id="payUnmark" hidden>Unmark as paid</button>
       <span class="small in" id="payDone" hidden style="align-self:center;font-weight:700">Fully paid ✓</span>
       <span class="spacer"></span>
       <button type="button" class="btn" data-close>Close</button>
@@ -992,6 +993,8 @@ function renderPayDlg() {
   $('payAddWrap').hidden = !left && pays.length > 0;
   $('paySubmit').hidden = $('payAddWrap').hidden;
   $('payDone').hidden = !$('payAddWrap').hidden;
+  $('payUnmark').hidden = !pays.length;
+  $('payUnmark').textContent = left ? 'Remove all payments' : 'Unmark as paid';
 }
 function payCheck() {
   const pid = $('payFrom').value, n = $('payNote'), a = toC($('payAmt').value || 0), left = leftOf(payItem, bMonth);
@@ -1029,6 +1032,15 @@ $('payList').addEventListener('click', ev => {
     : `Remove this ${fmt(fromC(p.amount))} payment?`)) return;
   removePayment(bMonth, payItem.id, p.pid);
   save(); render(); openPay(payItem); toast('Payment removed');
+});
+$('payUnmark').addEventListener('click', () => {
+  const i = payItem, pays = paysOf(bMonth, i.id); if (!pays.length) return;
+  const total = pays.reduce((s, p) => s + p.amount, 0), sav = pays.filter(p => p.entryId);
+  const msg = `Unmark “${i.name}” for ${$('bMonthLabel').textContent}?\n\nThis removes ${pays.length === 1 ? 'its payment' : `all ${pays.length} payments`} (${fmt(fromC(total))}).`
+    + (sav.length ? `\n${fmt(fromC(sav.reduce((s, p) => s + p.amount, 0)))} borrowed from savings goes back into the pot.` : '');
+  if (!confirm(msg)) return;
+  removeAllPays(bMonth, i.id);
+  save(); $('payDlg').close(); render(); toast('Unmarked ↩️');
 });
 function payBack(ym, id, pid) {
   const p = paysOf(ym, id).find(x => x.pid === pid), i = state.budget.items.find(x => x.id === id), w = entryById(p?.entryId);
